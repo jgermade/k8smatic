@@ -3,7 +3,20 @@
 From an empty VPS or bare-metal host to a usable Kubernetes cluster with one binary,
 managed through a web UI built around a live resource graph.
 
-Status: planning. See the current plan in [`ROADMAP/2026-12-12/`](ROADMAP/2026-12-12/).
+Status: early development (M0 foundations done). Current plan:
+[`ROADMAP/2026-12-12/`](ROADMAP/2026-12-12/).
+
+## Development
+
+Requirements: Go (version in `go.mod`), Node.js 24, make.
+
+```sh
+make check   # format, lint, type check and tests (Go + web)
+make build   # build the web UI and bin/k8smatic with the UI embedded
+cd web && npx vp dev   # web UI dev server with hot reload
+```
+
+Licensed under [Apache-2.0](LICENSE).
 
 - [`AGENTS.md`](AGENTS.md) — generic rules for agents (`CLAUDE.md` symlinks to it).
 - [`STACK.md`](STACK.md) — project-specific rules.

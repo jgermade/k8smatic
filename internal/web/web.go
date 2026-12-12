@@ -1,0 +1,49 @@
+// Package web serves the embedded web UI.
+//
+// The UI is built from web/ with Vite+ into internal/web/dist, which go:embed
+// picks up. Without a build, dist holds only .gitkeep and the handler answers
+// 503 so that `go build` and `go test` work without Node.
+//
+// The handler is not exposed by any command yet: STACK.md forbids shipping the
+// web UI before auth (M2) is in place.
+package web
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+)
+
+//go:embed all:dist
+var embedded embed.FS
+
+// ContentSecurityPolicy is sent with every response. Neither 'unsafe-eval' nor
+// 'unsafe-inline': jq79 runs with safeEval and precompiled functions, and its
+// component styles apply under style-src 'self' (verified in a browser in M0).
+const ContentSecurityPolicy = "default-src 'self'; script-src 'self'; " +
+	"style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+	"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+// Handler serves the built UI from the embedded dist directory.
+func Handler() http.Handler {
+	dist, err := fs.Sub(embedded, "dist")
+	if err != nil {
+		panic(err) // the embed pattern guarantees dist exists
+	}
+	return handler(dist)
+}
+
+func handler(dist fs.FS) http.Handler {
+	files := http.FileServerFS(dist)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", ContentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if _, err := fs.Stat(dist, "index.html"); err != nil {
+			http.Error(w, "web UI not built: run the web build first", http.StatusServiceUnavailable)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}

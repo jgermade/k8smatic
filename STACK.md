@@ -9,32 +9,43 @@ Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 
 | Area | Choice |
 |------|--------|
-| Backend / CLI | Go, single static binary. Helm SDK + client-go. |
-| Web UI | [jq79](https://github.com/jgermade/jq79) single-file `.html` components, TypeScript, Vite+ (with the `jq79/vite` plugin). Built assets embedded in the Go binary (`embed`). |
-| Type checking | TypeScript 7 (typescript-go, native) with `--noEmit`. Vite+ only transpiles. |
+| Backend / CLI | Go 1.27 (`go.mod`), single static binary. Helm SDK + client-go. |
+| Web UI | [jq79](https://github.com/jgermade/jq79) single-file `.html` components, TypeScript, Vite+ (with the `jq79/vite` plugin), npm. Built into `internal/web/dist` and embedded in the Go binary (`go:embed`). |
+| Type checking | TypeScript 7 (typescript-go, native): `tsc --noEmit` is the authoritative type check. `vp check` runs format + lint only (its own `tsrs` type check stays off). |
 | Graph view | elkjs for layout, SVG rendered by jq79 components, framework-agnostic pan/zoom. |
 | Target clusters | k3s, bootstrapped over SSH. |
 | Web auth | Email + OTP and passkeys (WebAuthn). |
 | Dev mail | [Mailpit](https://mailpit.axllent.org/) run from its binary (no containers). |
 | License | Apache-2.0. |
 
-## Layout (target, created in M0)
+## Layout
 
 ```
 cmd/k8smatic/        CLI entry point
-internal/bootstrap/  preflight + k3s install over SSH
-internal/stack/      stack file schema, validation, apply (Helm SDK)
-internal/graph/      resource graph from watches
-internal/web/        HTTP API, auth, embedded UI
+internal/version/    build metadata (set with -ldflags)
+internal/web/        HTTP handler + embedded UI (dist/ is build output)
+internal/bootstrap/  (M1) preflight + k3s install over SSH
+internal/stack/      (M1) stack file schema, validation, apply (Helm SDK)
+internal/graph/      (M3) resource graph from watches
 web/                 jq79 + TS frontend (Vite+)
 ```
+
+- `internal/web/dist/` holds only `.gitkeep` in git (copied from `web/public/`); the
+  build output is ignored. Without a build, Go still compiles and the UI answers 503.
+- `go.mod` uses `ignore ./web/node_modules` so `./...` skips Go code shipped in npm
+  packages.
 
 ## Frontend rules
 
 - Components stay thin. Logic (graph model, API client, layout, diff) lives in plain
   `.ts` modules, because the TS inside `.html` components is transpiled but **not
   type-checked**.
-- The UI must run under a strict CSP without `'unsafe-eval'` (jq79 `safeEval`).
+- The UI must run under a strict CSP without `'unsafe-eval'` or `'unsafe-inline'`
+  (jq79 `safeEval`; verified in a browser in M0). The policy lives in
+  `internal/web.ContentSecurityPolicy` and is enforced by tests.
+- `web/package.json` aliases `vite` to `@voidzero-dev/vite-plus-core` (dependency and
+  `overrides`), as Vite+ requires, so `jq79/vite` and Vite+ share one Vite. Keep the
+  alias version in step with `vite-plus` when upgrading.
 
 ## Stack file
 
@@ -109,18 +120,21 @@ Security invariants:
 
 ## Verification commands
 
-To be confirmed when M0 scaffolding lands:
-
 ```sh
-gofmt -l . && go vet ./... && go test ./...
-cd web && vp lint && vp test && tsc --noEmit && vp build
+make check        # everything below
+make check-go     # gofmt -l cmd internal (must be empty), go vet ./..., go test ./...
+make check-web    # cd web && npm ci && npx vp check && npx tsc --noEmit && npx vp test
+make build        # vp build into internal/web/dist, then go build -o bin/k8smatic
 ```
+
+CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web` and `build`.
 
 ## Dependencies
 
-Do not add or upgrade dependencies without asking (AGENTS.md). Approved direction,
-added when the code needs them: Helm SDK, client-go, an SSH client
-(`golang.org/x/crypto/ssh`), a WebAuthn library (`go-webauthn/webauthn`), jq79, elkjs.
+Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
+standard library only; web: jq79, vite-plus, typescript. Approved direction, added
+when the code needs them: Helm SDK, client-go, an SSH client
+(`golang.org/x/crypto/ssh`), a WebAuthn library (`go-webauthn/webauthn`), elkjs.
 
 ## Boundaries
 

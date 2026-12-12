@@ -1,0 +1,23 @@
+<script :setup lang="ts">
+  let title: string = "k8smatic";
+</script>
+
+<header class="bar">
+  <h1>{{ title }}</h1>
+  <p>From an empty host to a managed Kubernetes cluster.</p>
+</header>
+
+<style scoped>
+  .bar {
+    font-family: system-ui, sans-serif;
+    padding: 1rem 1.5rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  p {
+    margin: 0.25rem 0 0;
+    color: #555;
+  }
+</style>

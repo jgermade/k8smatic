@@ -1,1 +1,13 @@
+# Scratch space (see AGENTS.md)
 .tmp/
+
+# Web
+node_modules/
+
+# Web build output, embedded by internal/web; keep the placeholder so go:embed
+# always has a match without a build.
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+
+# Go build output
+/bin/

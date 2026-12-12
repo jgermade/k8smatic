@@ -1,6 +1,6 @@
 # k8smatic — Milestones (2026-12-12)
 
-## M0 — Foundations
+## M0 — Foundations (done 2026-12-12)
 
 - Go module, `cmd/k8smatic`, jq79 + TS + Vite+ app under `web/` embedded into the binary.
 - Confirm `jq79/vite` works under Vite+ and `tsc --noEmit` (TS 7) runs.
