@@ -19,11 +19,11 @@ SPOKE_FROM, SPOKE_TO = 5.5, R_RIM + 0.6
 SPOKE_W_HUB, SPOKE_W_RIM = 1.9, 1.3  # half widths: spokes taper outwards
 HUB, HUB_HOLE = 7.0, 3.0
 
-# Two close indigos: the gear one step deeper than the helm. In the app they
-# come from CSS (--mark-gear / --mark-helm); keep these in step with tokens.css.
-GEAR_INK, HELM_INK = "#322dbd", "#5f5aec"
+# A warm grey gear around an indigo helm. In the app they come from CSS
+# (--mark-gear / --mark-helm); keep these in step with tokens.css.
+GEAR_INK, HELM_INK = "#6b675e", "#5f5aec"
 # Favicons sit on light and dark tab bars alike: a mid pair that reads on both.
-GEAR_FAV, HELM_FAV = "#4540d6", "#7d79f2"
+GEAR_FAV, HELM_FAV = "#8a8579", "#6c68f0"
 
 
 def pt(r, a):

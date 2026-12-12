@@ -29,10 +29,10 @@
   --chrome-fg: light-dark(#efebe3, #ebe7de);
   --chrome-muted: light-dark(#a6a093, #8e897e);
   --chrome-accent: light-dark(#8f8bff, #a29eff); /* the signal on ink */
-  /* The mark: two close indigos, gear one step deeper than the helm. */
-  --mark-gear: light-dark(#322dbd, #8f8bff);
+  /* The mark: a warm grey gear around an indigo helm. */
+  --mark-gear: light-dark(#6b675e, #a6a093);
   --mark-helm: light-dark(#5f5aec, #b8b5ff);
-  --chrome-mark-gear: #8f8bff;
+  --chrome-mark-gear: #a6a093;
   --chrome-mark-helm: #b8b5ff;
 
   /* Signal: links, focus, selection, the brand mark */
