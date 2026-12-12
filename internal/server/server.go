@@ -82,6 +82,11 @@ func (s *Server) routes() {
 	api("POST /api/users", s.signedIn(s.inviteUser))
 	api("PATCH /api/users/{id}", s.signedIn(s.setRole))
 	api("DELETE /api/users/{id}", s.signedIn(s.removeUser))
+	api("POST /api/passkeys/login/begin", s.passkeyLoginBegin)
+	api("POST /api/passkeys/login/finish", s.passkeyLoginFinish)
+	api("POST /api/passkeys/register/begin", s.signedIn(s.passkeyRegisterBegin))
+	api("POST /api/passkeys/register/finish", s.signedIn(s.passkeyRegisterFinish))
+	api("DELETE /api/users/{id}/passkeys/{cred}", s.signedIn(s.removePasskey))
 	api("GET /api/cluster/status", s.signedIn(s.clusterStatus))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API endpoint")
@@ -193,12 +198,14 @@ func (s *Server) authError(w http.ResponseWriter, err error) {
 		code = http.StatusConflict
 	case errors.Is(err, auth.ErrSetupRequired):
 		code = http.StatusConflict
-	case errors.Is(err, auth.ErrBadToken), errors.Is(err, auth.ErrInvalidCode):
+	case errors.Is(err, auth.ErrBadToken), errors.Is(err, auth.ErrInvalidCode), errors.Is(err, auth.ErrPasskeyRejected):
 		code = http.StatusUnauthorized
 	case errors.Is(err, auth.ErrTokenLocked), errors.Is(err, auth.ErrForbidden):
 		code = http.StatusForbidden
 	case errors.Is(err, auth.ErrTooMany):
 		code = http.StatusTooManyRequests
+	case errors.Is(err, auth.ErrPasskeysOff):
+		code = http.StatusServiceUnavailable
 	case errors.Is(err, auth.ErrNotFound):
 		code = http.StatusNotFound
 	case errors.Is(err, auth.ErrInvalidEmail), errors.Is(err, auth.ErrInvalidRole), errors.Is(err, auth.ErrInvalidSMTP):

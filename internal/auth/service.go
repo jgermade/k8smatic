@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 // Errors returned to the HTTP layer, which maps them to responses.
@@ -52,7 +54,8 @@ const (
 type Options struct {
 	Mailer Mailer
 	Audit  Auditor
-	// BaseURL is where users reach the UI; used in emails.
+	// BaseURL is where users reach the UI, e.g. http://localhost:7979. It is
+	// used in emails and is the passkey relying party (its host is the RP ID).
 	BaseURL string
 	// Now is time.Now outside tests.
 	Now func() time.Time
@@ -65,6 +68,7 @@ type Service struct {
 	audit   Auditor
 	baseURL string
 	now     func() time.Time
+	wa      *webauthn.WebAuthn // nil without a BaseURL: passkeys off
 
 	mu    sync.Mutex
 	state State
@@ -116,8 +120,12 @@ func New(ctx context.Context, store Store, opts Options) (*Service, error) {
 	if opts.Mailer == nil {
 		opts.Mailer = SMTPMailer{}
 	}
+	wa, err := newWebAuthn(opts.BaseURL)
+	if err != nil {
+		return nil, err
+	}
 	return &Service{
-		store: store, mailer: opts.Mailer, audit: opts.Audit, baseURL: opts.BaseURL, now: opts.Now,
+		store: store, mailer: opts.Mailer, audit: opts.Audit, baseURL: opts.BaseURL, now: opts.Now, wa: wa,
 		state:      st,
 		setups:     map[string]*pendingSetup{},
 		codes:      map[string]*pendingCode{},

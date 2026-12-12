@@ -142,6 +142,20 @@ Setup mode (no owner exists):
 
 Login: passkey as the daily method; email + OTP for invitations and recovery.
 
+Passkeys (`go-webauthn/webauthn`):
+
+- The relying party comes from the UI's origin: RP ID = its host name, the only
+  accepted origin = the origin itself. Without a stable origin, passkeys are off.
+- Discoverable credentials only (resident key required) and user verification
+  required, so a passkey alone is a full sign-in; login names no user.
+- Ceremonies live in memory for 5 minutes, are single-use and bound to the user who
+  started a registration; at most 1000 pending (login begins are unauthenticated).
+- A signature counter that goes backwards (cloned authenticator) refuses the login.
+- Users manage their own passkeys; owners can also remove anyone's (lost device).
+  At most 20 per user.
+- Go tests use `internal/auth/passkeytest`, a software ES256 authenticator that
+  answers the same JSON a browser's `PublicKeyCredential.toJSON()` produces.
+
 Security invariants:
 
 - Setup token: single-use, short-lived, compared in constant time, never persisted
@@ -203,8 +217,8 @@ CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web` and `build`.
 Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
 standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
 (`helm.sh/helm/v4`, which brings client-go and the Kubernetes libraries), and
-`sigs.k8s.io/yaml`; web: jq79, vite-plus, typescript. Approved direction, added when
-the code needs them: a WebAuthn library (`go-webauthn/webauthn`), elkjs.
+`sigs.k8s.io/yaml`, `github.com/go-webauthn/webauthn` (passkeys); web: jq79,
+vite-plus, typescript. Approved direction, added when the code needs it: elkjs.
 
 The Helm SDK makes the binary large: 110 MB unstripped, 78 MB with
 `-ldflags "-s -w" -trimpath`, 25 MB gzipped (5 MB before Helm). Release builds strip

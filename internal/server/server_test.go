@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/auth/passkeytest"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -62,6 +64,7 @@ func (c *fakeCluster) Status(_ context.Context, as rest.ImpersonationConfig) (st
 type harness struct {
 	t       *testing.T
 	srv     *httptest.Server
+	base    string // http://localhost:<port>, the passkey origin
 	svc     *auth.Service
 	mail    *fakeMailer
 	cluster *fakeCluster
@@ -70,15 +73,20 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	mail := &fakeMailer{last: map[string]string{}}
-	svc, err := auth.New(context.Background(), auth.FileStore{Path: filepath.Join(t.TempDir(), "auth.json")}, auth.Options{Mailer: mail})
+	srv := httptest.NewUnstartedServer(nil)
+	addr := srv.Listener.Addr().String()
+	_, port, _ := net.SplitHostPort(addr)
+	local := "localhost:" + port
+	svc, err := auth.New(context.Background(), auth.FileStore{Path: filepath.Join(t.TempDir(), "auth.json")},
+		auth.Options{Mailer: mail, BaseURL: "http://" + local})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}}
+	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}, srv: srv, base: "http://" + local}
 	ui := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ui") })
-	h.srv = httptest.NewServer(nil)
-	h.srv.Config.Handler = New(Options{Auth: svc, Cluster: h.cluster, UI: ui, Hosts: []string{h.srv.Listener.Addr().String()}})
-	t.Cleanup(h.srv.Close)
+	srv.Config.Handler = New(Options{Auth: svc, Cluster: h.cluster, UI: ui, Hosts: []string{addr, local}})
+	srv.Start()
+	t.Cleanup(srv.Close)
 	return h
 }
 
@@ -91,7 +99,7 @@ type client struct {
 
 func (h *harness) client() *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{h: h, http: &http.Client{Jar: jar}, origin: h.srv.URL}
+	return &client{h: h, http: &http.Client{Jar: jar}, origin: h.base}
 }
 
 func (c *client) do(method, path string, body any, out any) int {
@@ -101,7 +109,7 @@ func (c *client) do(method, path string, body any, out any) int {
 		b, _ := json.Marshal(body)
 		r = strings.NewReader(string(b))
 	}
-	req, _ := http.NewRequest(method, c.h.srv.URL+path, r)
+	req, _ := http.NewRequest(method, c.h.base+path, r)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -379,5 +387,60 @@ func TestEnsureBindings(t *testing.T) {
 	a, _ := kube.RbacV1().ClusterRoleBindings().Get(context.Background(), GroupAdmins, metav1.GetOptions{})
 	if a.RoleRef.Name != "view" {
 		t.Fatal("an existing binding was changed")
+	}
+}
+
+func TestPasskeyAPI(t *testing.T) {
+	h := newHarness(t)
+	ownerC := h.client()
+	owner := h.setup(ownerC, "o@example.com")
+	a := &passkeytest.Authenticator{Origin: h.base}
+
+	// Register while signed in.
+	var begin struct {
+		CeremonyID string          `json:"ceremonyId"`
+		Options    json.RawMessage `json:"options"`
+	}
+	if code := ownerC.do("POST", "/api/passkeys/register/begin", nil, &begin); code != 200 {
+		t.Fatalf("register begin: %d", code)
+	}
+	cred, err := a.Create(begin.Options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pk PasskeyView
+	if code := ownerC.do("POST", "/api/passkeys/register/finish", map[string]any{"ceremonyId": begin.CeremonyID, "name": "Laptop", "credential": json.RawMessage(cred)}, &pk); code != 201 || pk.Name != "Laptop" {
+		t.Fatalf("register finish: %d %+v", code, pk)
+	}
+	if code := h.client().do("POST", "/api/passkeys/register/begin", nil, nil); code != 401 {
+		t.Fatalf("anonymous registration: %d", code)
+	}
+
+	// Sign in with it from a fresh browser.
+	c := h.client()
+	if code := c.do("POST", "/api/passkeys/login/begin", nil, &begin); code != 200 {
+		t.Fatalf("login begin: %d", code)
+	}
+	assertion, err := a.Get(begin.Options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var u UserView
+	if code := c.do("POST", "/api/passkeys/login/finish", map[string]any{"ceremonyId": begin.CeremonyID, "credential": json.RawMessage(assertion)}, &u); code != 200 || u.ID != owner.ID {
+		t.Fatalf("login finish: %d %+v", code, u)
+	}
+	if len(u.Passkeys) != 1 || u.Passkeys[0].LastUsed == nil {
+		t.Fatalf("passkeys %+v", u.Passkeys)
+	}
+	if code := c.do("POST", "/api/passkeys/login/finish", map[string]any{"ceremonyId": begin.CeremonyID, "credential": json.RawMessage(assertion)}, nil); code != 401 {
+		t.Fatalf("replay: %d", code)
+	}
+
+	// Remove it.
+	if code := c.do("DELETE", "/api/users/"+owner.ID+"/passkeys/"+pk.ID, nil, nil); code != 204 {
+		t.Fatalf("remove: %d", code)
+	}
+	if code := c.do("DELETE", "/api/users/"+owner.ID+"/passkeys/!!", nil, nil); code != 404 {
+		t.Fatalf("bad id: %d", code)
 	}
 }
