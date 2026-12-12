@@ -18,6 +18,7 @@ os_version=24.04
 os_name=Ubuntu 24.04.1 LTS
 arch=x86_64
 init=systemd
+cgroup_fs=cgroup2fs
 mem_kib=4015000
 cpus=2
 disk_avail_kib=40000000
@@ -83,8 +84,13 @@ func TestRules(t *testing.T) {
 		{"no os-release", "os", []string{"os_id=<unset>", "os_name=<unset>"}, Warn, "os-release"},
 		{"arm64", "arch", []string{"arch=aarch64"}, Pass, "aarch64"},
 		{"bad arch", "arch", []string{"arch=i686"}, Fail, "i686"},
-		{"openrc", "init", []string{"init=openrc"}, Pass, "openrc"},
+		{"openrc", "init", []string{"init=openrc"}, Fail, "openrc"},
 		{"no init", "init", []string{"init=unknown"}, Fail, "no systemd"},
+		{"cgroup v1", "cgroup", []string{"cgroup_fs=tmpfs"}, Fail, "cgroup v1"},
+		{"cgroup unknown", "cgroup", []string{"cgroup_fs="}, Warn, "could not"},
+		{"s390x", "arch", []string{"arch=s390x"}, Fail, "s390x"},
+		{"selinux enforcing", "selinux", []string{"selinux=Enforcing"}, Fail, "enforcing"},
+		{"selinux permissive", "selinux", []string{"selinux=Permissive"}, Pass, "permissive"},
 		{"2GB vps", "memory", []string{"mem_kib=1950000"}, Pass, "1.9 GiB"},
 		{"1GB vps", "memory", []string{"mem_kib=980000"}, Warn, "0.9 GiB"},
 		{"512MB", "memory", []string{"mem_kib=500000"}, Fail, "0.5 GiB"},
@@ -130,6 +136,21 @@ func TestRules(t *testing.T) {
 	}
 }
 
+func TestLoopbackResolver(t *testing.T) {
+	for ns, want := range map[string]bool{
+		"127.0.0.1":          true,
+		"127.0.0.1 ::1":      true,
+		"127.0.0.53":         false,
+		"127.0.0.1 1.1.1.1":  false,
+		"":                   false,
+		"10.0.0.2 192.0.2.1": false,
+	} {
+		if got := facts("nameservers=" + ns).LoopbackResolver(); got != want {
+			t.Errorf("LoopbackResolver(%q) = %v", ns, got)
+		}
+	}
+}
+
 func TestParseFacts(t *testing.T) {
 	f := ParseFacts("a=1\nnoise line\nb = x\nc=x=y\n=empty\nos_name=Ubuntu 24.04 LTS \na=2\n")
 	if f["a"] != "2" || f["c"] != "x=y" || f["os_name"] != "Ubuntu 24.04 LTS" {
@@ -141,13 +162,18 @@ func TestParseFacts(t *testing.T) {
 }
 
 type fakeRunner struct {
-	res remote.Result
-	err error
-	got string
+	res   remote.Result
+	err   error
+	got   string
+	input string
 }
 
-func (f *fakeRunner) Run(_ context.Context, cmd string) (remote.Result, error) {
-	f.got = cmd
+func (f *fakeRunner) Run(ctx context.Context, cmd string) (remote.Result, error) {
+	return f.RunInput(ctx, cmd, nil)
+}
+
+func (f *fakeRunner) RunInput(_ context.Context, cmd string, input []byte) (remote.Result, error) {
+	f.got, f.input = cmd, string(input)
 	return f.res, f.err
 }
 
@@ -157,8 +183,8 @@ func TestRun(t *testing.T) {
 	if err != nil || r.Failed() {
 		t.Fatalf("Run = %+v, %v", r, err)
 	}
-	if !strings.HasPrefix(fr.got, "sh -s <<'K8SMATIC_PROBE'\n") || !strings.HasSuffix(fr.got, "\nK8SMATIC_PROBE\n") {
-		t.Errorf("unexpected command framing: %q", fr.got[:40])
+	if fr.got != "sh -s" || fr.input != probeScript {
+		t.Errorf("probe must be sent on stdin to sh -s, got %q", fr.got)
 	}
 
 	if _, err := Run(context.Background(), &fakeRunner{err: errors.New("boom")}); err == nil {
@@ -179,8 +205,5 @@ func TestProbeScriptSyntax(t *testing.T) {
 	cmd.Stdin = strings.NewReader(probeScript)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("probe.sh syntax error: %v\n%s", err, out)
-	}
-	if strings.Contains(probeScript, "K8SMATIC_PROBE") {
-		t.Fatal("probe.sh must not contain the heredoc delimiter")
 	}
 }

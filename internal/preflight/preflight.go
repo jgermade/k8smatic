@@ -53,14 +53,41 @@ type Facts map[string]string
 
 // Run probes the host through runner and evaluates the result.
 func Run(ctx context.Context, runner remote.Runner) (Report, error) {
-	res, err := runner.Run(ctx, "sh -s <<'K8SMATIC_PROBE'\n"+probeScript+"K8SMATIC_PROBE\n")
+	facts, err := Probe(ctx, runner)
 	if err != nil {
 		return Report{}, err
 	}
-	if !res.OK() {
-		return Report{}, fmt.Errorf("probe exited with status %d: %s", res.ExitCode, strings.TrimSpace(res.Stderr))
+	return Evaluate(facts), nil
+}
+
+// Probe runs the read-only probe script and returns the raw facts.
+func Probe(ctx context.Context, runner remote.Runner) (Facts, error) {
+	res, err := runner.RunInput(ctx, "sh -s", []byte(probeScript))
+	if err != nil {
+		return nil, err
 	}
-	return Evaluate(ParseFacts(res.Stdout)), nil
+	if !res.OK() {
+		return nil, fmt.Errorf("probe exited with status %d: %s", res.ExitCode, strings.TrimSpace(res.Stderr))
+	}
+	return ParseFacts(res.Stdout), nil
+}
+
+// List returns a whitespace-separated fact as a slice.
+func (f Facts) List(key string) []string { return f.list(key) }
+
+// LoopbackResolver reports whether every nameserver is a local resolver other
+// than the systemd-resolved stub, which would make CoreDNS forward in a loop.
+func (f Facts) LoopbackResolver() bool {
+	ns := f.list("nameservers")
+	if len(ns) == 0 || (len(ns) == 1 && ns[0] == "127.0.0.53") {
+		return false
+	}
+	for _, ip := range ns {
+		if !isLoopback(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // ParseFacts reads "key=value" lines; later keys win, other lines are ignored.
@@ -86,9 +113,9 @@ func (f Facts) list(key string) []string { return strings.Fields(f[key]) }
 // Evaluate turns facts into findings. It is pure, so every rule is unit-tested.
 func Evaluate(f Facts) Report {
 	checks := []func(Facts) Finding{
-		checkPrivileges, checkOS, checkArch, checkInit, checkMemory, checkCPU,
+		checkPrivileges, checkOS, checkArch, checkInit, checkCgroup, checkMemory, checkCPU,
 		checkDisk, checkPorts, checkFirewall, checkMTU, checkDNS, checkDownload,
-		checkTime, checkK3s,
+		checkSELinux, checkTime, checkK3s,
 	}
 	r := Report{}
 	for _, c := range checks {
@@ -138,20 +165,38 @@ func checkOS(f Facts) Finding {
 func checkArch(f Facts) Finding {
 	fd := Finding{Check: "arch", Detail: f["arch"]}
 	switch f["arch"] {
-	case "x86_64", "aarch64", "armv7l", "s390x":
+	case "x86_64", "aarch64", "armv7l":
 		fd.Status = Pass
 	default:
-		fd.Status, fd.Hint = Fail, "k3s supports x86_64, aarch64, armv7l and s390x"
+		fd.Status, fd.Hint = Fail, "k8smatic installs k3s on x86_64, aarch64 and armv7l"
 	}
 	return fd
 }
 
 func checkInit(f Facts) Finding {
 	fd := Finding{Check: "init", Detail: f["init"]}
-	if f["init"] == "systemd" || f["init"] == "openrc" {
+	switch f["init"] {
+	case "systemd":
 		fd.Status = Pass
-	} else {
-		fd.Status, fd.Detail, fd.Hint = Fail, "no systemd or openrc detected", "k3s runs as a systemd or openrc service"
+	case "openrc":
+		fd.Status, fd.Hint = Fail, "k8smatic init supports systemd hosts only for now"
+	default:
+		fd.Status, fd.Detail, fd.Hint = Fail, "no systemd detected", "k8smatic runs k3s as a systemd service"
+	}
+	return fd
+}
+
+func checkCgroup(f Facts) Finding {
+	fd := Finding{Check: "cgroup"}
+	switch f["cgroup_fs"] {
+	case "cgroup2fs":
+		fd.Status, fd.Detail = Pass, "cgroup v2"
+	case "tmpfs":
+		fd.Status, fd.Detail = Fail, "cgroup v1"
+		fd.Hint = "current Kubernetes releases refuse cgroup v1; use a distribution release with cgroup v2 " +
+			"(e.g. Ubuntu 22.04+, Debian 11+) or boot with systemd.unified_cgroup_hierarchy=1"
+	default:
+		fd.Status, fd.Detail = Warn, "could not determine the cgroup version"
 	}
 	return fd
 }
@@ -320,6 +365,7 @@ func isLoopback(ip string) bool { return strings.HasPrefix(ip, "127.") || ip == 
 func checkDNS(f Facts) Finding {
 	fd := Finding{Check: "dns"}
 	ns := f.list("nameservers")
+	loop := f.LoopbackResolver()
 	if len(ns) == 0 {
 		fd.Status, fd.Detail, fd.Hint = Fail, "no nameservers in /etc/resolv.conf", "configure DNS resolution on the host"
 		return fd
@@ -329,19 +375,13 @@ func checkDNS(f Facts) Finding {
 		return fd
 	}
 	fd.Detail = "nameservers " + strings.Join(ns, ", ")
-	allLoopback := true
-	for _, ip := range ns {
-		if !isLoopback(ip) {
-			allLoopback = false
-		}
-	}
 	switch {
 	case len(ns) == 1 && ns[0] == "127.0.0.53":
 		fd.Status, fd.Detail = Pass, "systemd-resolved stub; k3s reads the upstream servers from /run/systemd/resolve/resolv.conf"
-	case allLoopback:
+	case loop:
 		fd.Status = Warn
 		fd.Hint = "CoreDNS forwards to the host's resolv.conf; a local resolver makes it loop. " +
-			"init will point k3s at an upstream resolv.conf (--resolv-conf)"
+			"Run init with --upstream-dns (e.g. 1.1.1.1,9.9.9.9)"
 	default:
 		fd.Status = Pass
 	}
@@ -358,6 +398,20 @@ func checkDownload(f Facts) Finding {
 		fd.Hint = "the host needs outbound HTTPS to get.k3s.io and github.com"
 	default:
 		fd.Status, fd.Detail = Pass, "https://get.k3s.io reachable with "+f["downloader"]
+	}
+	return fd
+}
+
+func checkSELinux(f Facts) Finding {
+	fd := Finding{Check: "selinux"}
+	switch f["selinux"] {
+	case "":
+		fd.Status, fd.Detail = Pass, "not present"
+	case "Enforcing":
+		fd.Status, fd.Detail = Fail, "enforcing"
+		fd.Hint = "k3s needs the k3s-selinux policy, which k8smatic does not install yet"
+	default:
+		fd.Status, fd.Detail = Pass, strings.ToLower(f["selinux"])
 	}
 	return fd
 }

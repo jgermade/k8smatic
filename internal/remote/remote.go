@@ -19,4 +19,6 @@ func (r Result) OK() bool { return r.ExitCode == 0 }
 // reserved for transport failures (connection lost, session refused, timeout).
 type Runner interface {
 	Run(ctx context.Context, cmd string) (Result, error)
+	// RunInput is Run with input fed to the command's stdin.
+	RunInput(ctx context.Context, cmd string, input []byte) (Result, error)
 }

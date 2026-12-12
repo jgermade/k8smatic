@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/pem"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -96,6 +97,12 @@ func (s *testServer) serve(conn net.Conn, conf *ssh.ServerConfig) {
 				if cmd == "sleep" {
 					time.Sleep(5 * time.Second)
 				}
+				if cmd == "cat" {
+					data, _ := io.ReadAll(ch)
+					ch.Write(data)
+					ch.SendRequest("exit-status", false, make([]byte, 4))
+					return
+				}
 				res, ok := s.commands[cmd]
 				if !ok {
 					res = Result{Stderr: "not found: " + cmd, ExitCode: 127}
@@ -154,6 +161,19 @@ func TestSSHRun(t *testing.T) {
 	}
 	if res.ExitCode != 1 || res.Stderr != "nope" || res.OK() {
 		t.Fatalf("false = %+v", res)
+	}
+}
+
+func TestSSHRunInput(t *testing.T) {
+	cfg, _ := fixture(t, nil)
+	s, err := DialSSH(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	res, err := s.RunInput(context.Background(), "cat", []byte("line 1\nK8SMATIC_EOF\n"))
+	if err != nil || res.Stdout != "line 1\nK8SMATIC_EOF\n" {
+		t.Fatalf("RunInput = %+v, %v", res, err)
 	}
 }
 

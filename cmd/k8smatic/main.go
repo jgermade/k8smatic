@@ -18,6 +18,7 @@ Usage:
 
 Commands:
   preflight   Check whether a host is ready for k3s (read-only)
+  init        Install or update k3s on a host (idempotent)
   version     Print the version
   help        Show this help
 
@@ -38,6 +39,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "preflight":
 		return runPreflight(ctx, args[1:], stdout, stderr)
+	case "init":
+		return runInit(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0

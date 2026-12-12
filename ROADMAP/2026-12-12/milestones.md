@@ -12,7 +12,8 @@
 - `k8smatic preflight <host>`: SSH reachability, OS, ports, firewall, DNS, MTU.
   Report-only. **Done 2026-12-12.**
 - `k8smatic init <host>`: idempotent k3s install over SSH, fixes reported by preflight,
-  writes kubeconfig locally.
+  writes kubeconfig locally. **Done 2026-12-12** (systemd hosts; not yet run against
+  a real VPS).
 - `k8smatic apply -f stack.yaml`: install/upgrade the declared charts with pinned
   versions using the Helm SDK. Idempotent. Own schema (`k8smatic/v1`).
 - `k8smatic status`: nodes, releases and their health.

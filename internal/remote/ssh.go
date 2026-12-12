@@ -182,6 +182,11 @@ func hostKeyCallback(cb ssh.HostKeyCallback, addr string) ssh.HostKeyCallback {
 
 // Run executes cmd in a new session. Cancelling ctx closes the session.
 func (s *SSH) Run(ctx context.Context, cmd string) (Result, error) {
+	return s.RunInput(ctx, cmd, nil)
+}
+
+// RunInput executes cmd with input on its stdin.
+func (s *SSH) RunInput(ctx context.Context, cmd string, input []byte) (Result, error) {
 	sess, err := s.client.NewSession()
 	if err != nil {
 		return Result{}, fmt.Errorf("opening SSH session: %w", err)
@@ -189,6 +194,9 @@ func (s *SSH) Run(ctx context.Context, cmd string) (Result, error) {
 	defer sess.Close()
 	var stdout, stderr bytes.Buffer
 	sess.Stdout, sess.Stderr = &stdout, &stderr
+	if input != nil {
+		sess.Stdin = bytes.NewReader(input)
+	}
 
 	done := make(chan error, 1)
 	go func() { done <- sess.Run(cmd) }()

@@ -28,6 +28,7 @@ else
   echo "init=unknown"
 fi
 
+echo "cgroup_fs=$(stat -fc %T /sys/fs/cgroup 2>/dev/null)"
 echo "mem_kib=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)"
 echo "cpus=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)"
 echo "disk_avail_kib=$(df -Pk /var/lib 2>/dev/null | awk 'NR==2{print $4}')"
@@ -76,6 +77,10 @@ elif [ -x /usr/local/bin/k3s ]; then
 fi
 if command -v systemctl >/dev/null 2>&1; then
   echo "k3s_active=$(systemctl is-active k3s 2>/dev/null)"
+fi
+
+if command -v getenforce >/dev/null 2>&1; then
+  echo "selinux=$(getenforce 2>/dev/null)"
 fi
 
 if command -v timedatectl >/dev/null 2>&1; then

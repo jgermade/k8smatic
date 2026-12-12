@@ -13,7 +13,7 @@ Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 | Web UI | [jq79](https://github.com/jgermade/jq79) single-file `.html` components, TypeScript, Vite+ (with the `jq79/vite` plugin), npm. Built into `internal/web/dist` and embedded in the Go binary (`go:embed`). |
 | Type checking | TypeScript 7 (typescript-go, native): `tsc --noEmit` is the authoritative type check. `vp check` runs format + lint only (its own `tsrs` type check stays off). |
 | Graph view | elkjs for layout, SVG rendered by jq79 components, framework-agnostic pan/zoom. |
-| Target clusters | k3s only (k0s out of scope for now), bootstrapped over SSH. |
+| Target clusters | k3s only (k0s out of scope for now), bootstrapped over SSH. Installed from the release binary with a checksum pinned in k8smatic and a k8smatic-owned systemd unit (no `get.k3s.io` script). systemd hosts only, cgroup v2 required. |
 | Web auth | Email + OTP and passkeys (WebAuthn). |
 | Dev mail | [Mailpit](https://mailpit.axllent.org/) run from its binary (no containers). |
 | License | Apache-2.0. |
@@ -26,10 +26,12 @@ internal/version/    build metadata (set with -ldflags)
 internal/remote/     Runner interface + SSH implementation (known_hosts enforced)
 internal/preflight/  read-only host probe (probe.sh) and pure evaluation rules
 internal/web/        HTTP handler + embedded UI (dist/ is build output)
-internal/bootstrap/  (M1) k3s install over SSH
+internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit, kubeconfig
+internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness
 internal/stack/      (M1) stack file schema, validation, apply (Helm SDK)
 internal/graph/      (M3) resource graph from watches
 web/                 jq79 + TS frontend (Vite+)
+scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
 ```
 
 - `internal/web/dist/` holds only `.gitkeep` in git (copied from `web/public/`); the
@@ -54,6 +56,19 @@ web/                 jq79 + TS frontend (Vite+)
 Own versioned schema (`apiVersion: k8smatic/v1`) covering cluster settings and
 releases in one file. The `releases` section mirrors Helmfile's shape
 (`name`, `namespace`, `chart`, `version`, `values`) so conversion stays trivial.
+
+## Cluster bootstrap
+
+- `init` is idempotent: it plans only what differs and can always be re-run.
+- k3s binaries are verified against sha256 values compiled into k8smatic
+  (`internal/k3s`); add versions with `scripts/k3s-checksums.sh`, never by trusting a
+  checksum fetched at install time.
+- k3s settings live in `/etc/rancher/k3s/config.yaml`, owned by k8smatic. The bundled
+  Traefik is disabled: Traefik comes from the stack file like any other chart.
+- Host firewall (ufw/firewalld) changes are always shown and confirmed (`--yes` to
+  skip the prompt). Provider firewalls are out of reach and only reported.
+- Kubeconfigs go to `<user config dir>/k8smatic/<cluster>/kubeconfig` (mode 0600);
+  `~/.kube/config` is never touched.
 
 ## Web access and auth
 

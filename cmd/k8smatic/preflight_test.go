@@ -19,9 +19,12 @@ type fakeConn struct {
 func (f *fakeConn) Run(context.Context, string) (remote.Result, error) {
 	return remote.Result{Stdout: f.stdout}, nil
 }
+func (f *fakeConn) RunInput(context.Context, string, []byte) (remote.Result, error) {
+	return remote.Result{Stdout: f.stdout}, nil
+}
 func (f *fakeConn) Close() error { f.closed = true; return nil }
 
-const readyHost = "sudo=root\nos_id=debian\nos_name=Debian 13\narch=aarch64\ninit=systemd\n" +
+const readyHost = "sudo=root\nos_id=debian\nos_name=Debian 13\narch=aarch64\ninit=systemd\ncgroup_fs=cgroup2fs\n" +
 	"mem_kib=4000000\ncpus=4\ndisk_avail_kib=50000000\ntcp_listen=22\nudp_listen=\n" +
 	"iface=eth0\nmtu=1500\nnameservers=9.9.9.9\nresolve=ok\ndownloader=curl\nreach=ok\nntp_sync=yes\n"
 
