@@ -1,0 +1,81 @@
+<script :setup lang="ts">
+  // The live resource graph: a server-sent event stream of snapshots
+  // (/api/graph/events), drawn by ResourceGraph.
+  import type { Graph } from "../lib/graph";
+  const { apiUrl } = await import("../lib/api");
+  const [ResourceGraph] = await $importAll(["../components/ResourceGraph.html"]);
+
+  let graph: Graph | null = null;
+  let state = "connecting"; // connecting | live | reconnecting
+  let error = "";
+  let missing: string[] = [];
+
+  const source = new EventSource(apiUrl("graph/events"));
+  source.addEventListener("open", () => {
+    state = "live";
+  });
+  source.addEventListener("graph", (e) => {
+    graph = JSON.parse((e as MessageEvent<string>).data) as Graph;
+    missing = graph.missing ?? [];
+    state = "live";
+    error = "";
+  });
+  source.addEventListener("error", (e) => {
+    // A server "error" event carries data; a dropped connection does not.
+    const data = (e as MessageEvent<string>).data;
+    if (data) {
+      try {
+        error = (JSON.parse(data) as { error: string }).error;
+      } catch {
+        error = data;
+      }
+    }
+    state = source.readyState === EventSource.CLOSED ? "closed" : "reconnecting";
+  });
+  source.addEventListener("end", () => {
+    // The session ended or the role changed: the app decides what is next.
+    source.close();
+    $emit("ended");
+  });
+  $destroyed(() => source.close());
+</script>
+
+<section class="card graph-card">
+  <div class="row spread">
+    <h2>Resource graph</h2>
+    <span class="live muted" :class="state" role="status">
+      <svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M8 4 A4 4 0 1 1 8 12 A4 4 0 1 1 8 4 Z" /></svg
+      >{{ state === "live" ? "live" : state === "connecting" ? "connecting" : "reconnecting" }}
+    </span>
+  </div>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+  <p :if="missing.length" class="muted">
+    Not shown (no permission, or not served by this cluster): {{ missing.join(", ") }}
+  </p>
+  <p :if="!graph && !error" class="muted">Reading the cluster...</p>
+  <ResourceGraph :if="graph" :graph />
+</section>
+
+<style>
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+  }
+  .live .shape {
+    width: 9px;
+    height: 9px;
+    fill: var(--unknown);
+  }
+  .live.live .shape {
+    fill: var(--ok);
+  }
+  .live.reconnecting .shape {
+    fill: var(--warn);
+  }
+</style>

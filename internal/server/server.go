@@ -23,6 +23,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -36,6 +37,9 @@ const maxBody = 64 << 10
 // web user, not k8smatic's admin credentials.
 type Cluster interface {
 	Status(ctx context.Context, as rest.ImpersonationConfig) (status.Report, error)
+	// Graph subscribes to the live resource graph; the channel closes when
+	// ctx is done or the watch fails.
+	Graph(ctx context.Context, as rest.ImpersonationConfig) (<-chan graph.Update, error)
 }
 
 // Options configures the server.
@@ -88,6 +92,7 @@ func (s *Server) routes() {
 	api("POST /api/passkeys/register/finish", s.signedIn(s.passkeyRegisterFinish))
 	api("DELETE /api/users/{id}/passkeys/{cred}", s.signedIn(s.removePasskey))
 	api("GET /api/cluster/status", s.signedIn(s.clusterStatus))
+	api("GET /api/graph/events", s.signedIn(s.graphEvents))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API endpoint")
 	})

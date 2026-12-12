@@ -8,7 +8,7 @@ test("the styleguide renders under the CSP in both schemes", async ({ page }) =>
   for (const name of ["Color", "Type", "Controls", "Status", "Graph"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
-  await expect(page.locator(".g-node")).toHaveCount(7);
+  await expect(page.locator("#graph .g-node")).toHaveCount(11);
 
   const surface = page.locator('.swatch[data-token="surface"] + figcaption .id');
   await page.getByRole("button", { name: "Light" }).click();
@@ -38,7 +38,7 @@ test("glyphs are SVG and controls are drawn, not native", async ({ page }) => {
   await expect(dryRun).toBeChecked();
 
   // Selects are customizable: a button with <selectedcontent>.
-  const select = page.getByLabel("Namespace");
+  const select = page.locator("#controls select");
   expect(await select.evaluate((e) => getComputedStyle(e).appearance)).toBe("base-select");
   await expect(select.locator("selectedcontent")).toHaveText("default");
   await select.selectOption("kube-system");

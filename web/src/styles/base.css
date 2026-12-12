@@ -179,6 +179,11 @@ code,
   margin: var(--space-6) auto;
   padding: 0 var(--space-4);
 }
+/* The graph takes the whole window width. */
+.content.wide {
+  max-width: none;
+  margin: var(--space-4) 0;
+}
 /* Panels: hairline frame with ink registration marks at the corners */
 .card {
   position: relative;
@@ -538,6 +543,10 @@ button.wide {
 .alert.notice {
   background: var(--ok-soft);
 }
+.alert.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
 
 /* Status tags: a shape and a word as well as a color, so state never depends
    on color alone. */
@@ -642,7 +651,8 @@ table.users th {
   stroke: var(--line);
   stroke-dasharray: none;
 }
-.g-group > text {
+.g-group > text,
+.g-head > text {
   fill: var(--fg-muted);
   font-family: var(--font-mono);
   font-size: 10px;
@@ -692,6 +702,81 @@ table.users th {
 }
 .g-edge.routes {
   stroke-dasharray: 5 4;
+}
+.g-edge.mounts {
+  stroke-dasharray: 1.5 3;
+  stroke-linecap: round;
+}
+.g-arrow {
+  fill: var(--fg-muted);
+}
+/* Group headers toggle the group; the hit area spans the header. */
+.g-head {
+  cursor: pointer;
+}
+.g-head > rect.hit {
+  fill: transparent;
+  stroke: none;
+}
+.g-head > .icon {
+  color: var(--fg-muted);
+}
+.g-head:hover > text,
+.g-head:hover > .icon {
+  fill: var(--fg);
+  color: var(--fg);
+}
+.g-head:focus-visible,
+.g-node:focus-visible {
+  outline: none;
+}
+.g-head:focus-visible > rect.hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.g-node {
+  cursor: pointer;
+}
+.g-node:focus-visible > rect.box {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.g-node .count {
+  fill: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+/* A collapsed group drawn as a node: a doubled frame. */
+.g-node.collapsed > rect.box {
+  fill: var(--surface-sunken);
+  stroke-dasharray: 5 3;
+}
+.shape {
+  fill: var(--unknown);
+}
+.healthy > .shape,
+.shape.healthy {
+  fill: var(--ok);
+}
+.progressing > .shape,
+.shape.progressing {
+  fill: var(--warn);
+}
+.unhealthy > .shape,
+.shape.unhealthy {
+  fill: var(--bad);
+}
+.badge > .shape {
+  fill: currentColor;
+}
+button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
 }
 .g-edge.added {
   stroke: var(--ok);

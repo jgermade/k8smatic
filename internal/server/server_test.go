@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/auth/passkeytest"
+	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -52,6 +54,18 @@ func (m *fakeMailer) code(t *testing.T, to string) string {
 type fakeCluster struct {
 	mu sync.Mutex
 	as []rest.ImpersonationConfig
+	// graph feeds Graph subscriptions; nil makes Graph fail.
+	graph chan graph.Update
+}
+
+func (c *fakeCluster) Graph(_ context.Context, as rest.ImpersonationConfig) (<-chan graph.Update, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.as = append(c.as, as)
+	if c.graph == nil {
+		return nil, errors.New("no cluster")
+	}
+	return c.graph, nil
 }
 
 func (c *fakeCluster) Status(_ context.Context, as rest.ImpersonationConfig) (status.Report, error) {

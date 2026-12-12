@@ -19,6 +19,8 @@ work=$(mktemp -d "$root/.tmp/e2e.XXXXXX")
 pids=""
 cleanup() {
 	for p in $pids; do kill "$p" 2>/dev/null || true; done
+	# Wait for them to exit, so a run right after this one finds the ports free.
+	for p in $pids; do wait "$p" 2>/dev/null || true; done
 	rm -rf "$work"
 }
 trap cleanup EXIT INT TERM
@@ -59,7 +61,16 @@ until grep -q '#setup=' "$work/ui.out" 2>/dev/null; do
 	fi
 	sleep 0.1
 done
-until curl -fs "http://127.0.0.1:$mp_port/api/v1/info" >/dev/null 2>&1; do sleep 0.1; done
+i=0
+until curl -fs "http://127.0.0.1:$mp_port/api/v1/info" >/dev/null 2>&1; do
+	i=$((i + 1))
+	if [ $i -gt 100 ]; then
+		echo "e2e.sh: mailpit did not start" >&2
+		cat "$work/mailpit.log" >&2
+		exit 1
+	fi
+	sleep 0.1
+done
 
 E2E_BASE="http://localhost:$ui_port" \
 	E2E_SETUP_TOKEN=$(sed -n 's/.*#setup=\([A-Za-z0-9_-]*\).*/\1/p' "$work/ui.out") \

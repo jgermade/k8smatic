@@ -6,6 +6,9 @@
 export const ICON = {
   check: "M3.5 8.5 L6.5 11.5 L12.5 4.5",
   caret: "M4 6 L8 10 L12 6",
+  plus: "M8 3 L8 13 M3 8 L13 8",
+  minus: "M3 8 L13 8",
+  close: "M4 4 L12 12 M12 4 L4 12",
 } as const;
 
 /** Health shapes, filled with currentColor: a state never relies on color alone. */

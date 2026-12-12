@@ -43,8 +43,18 @@ test("the setup link makes the first owner and registers a passkey", async () =>
   await owner.getByRole("button", { name: "Confirm" }).click();
 
   await owner.getByRole("button", { name: "Register a passkey" }).click();
-  await expect(owner.getByRole("heading", { name: "Cluster" })).toBeVisible();
+  // The live graph is the first view.
+  await expect(owner.getByRole("heading", { name: "Resource graph" })).toBeVisible();
   await expect(owner.getByText(`${OWNER} (owner)`)).toBeVisible();
+  if (env.realCluster) {
+    await expect(owner.locator(".g-node").first()).toBeVisible();
+    await expect(owner.getByRole("status")).toHaveText("live");
+  } else {
+    await expect(owner.getByRole("alert")).toContainText("cluster watch failed");
+  }
+
+  await owner.getByRole("button", { name: "Status" }).click();
+  await expect(owner.getByRole("heading", { name: "Cluster" })).toBeVisible();
   if (env.realCluster) {
     await expect(owner.getByText(/Kubernetes v\d/)).toBeVisible();
   } else {

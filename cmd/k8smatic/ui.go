@@ -14,11 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/server"
 	"github.com/jgermade/k8smatic/internal/stack"
 	"github.com/jgermade/k8smatic/internal/status"
@@ -150,7 +152,7 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	base = "http://" + net.JoinHostPort("localhost", portOf(addr))
 	handler := server.New(server.Options{
 		Auth:    svc,
-		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stack: s},
+		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stack: s, log: log},
 		UI:      web.Handler(),
 		Hosts:   []string{addr, net.JoinHostPort("localhost", portOf(addr))},
 		Logger:  log,
@@ -191,30 +193,55 @@ func portOf(addr string) string {
 }
 
 // uiCluster connects to the cluster as each web user, keeping one set of
-// clients per identity.
+// clients per identity, and one shared graph watch per identity.
 type uiCluster struct {
 	kubeconfig, cacheDir string
 	stack                *stack.Stack
+	log                  *slog.Logger
 
 	mu      sync.Mutex
 	clients map[string]status.Clients
+	hub     *graph.Hub
+}
+
+func (c *uiCluster) clientsFor(as rest.ImpersonationConfig) (status.Clients, error) {
+	key := as.UserName + "\x00" + fmt.Sprint(as.Groups)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cl, ok := c.clients[key]; ok {
+		return cl, nil
+	}
+	cl, err := status.NewClientsAs(c.kubeconfig, c.cacheDir, as)
+	if err != nil {
+		return status.Clients{}, err
+	}
+	if c.clients == nil {
+		c.clients = map[string]status.Clients{}
+	}
+	c.clients[key] = cl
+	return cl, nil
 }
 
 func (c *uiCluster) Status(ctx context.Context, as rest.ImpersonationConfig) (status.Report, error) {
-	key := as.UserName + "\x00" + fmt.Sprint(as.Groups)
-	c.mu.Lock()
-	cl, ok := c.clients[key]
-	if !ok {
-		var err error
-		if cl, err = status.NewClientsAs(c.kubeconfig, c.cacheDir, as); err != nil {
-			c.mu.Unlock()
-			return status.Report{}, err
-		}
-		if c.clients == nil {
-			c.clients = map[string]status.Clients{}
-		}
-		c.clients[key] = cl
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return status.Report{}, err
 	}
-	c.mu.Unlock()
 	return status.Get(ctx, cl, c.stack)
+}
+
+// Graph subscribes to the identity's graph watch. The watch keeps running for
+// a minute after the last tab closes, so a reload does not list everything
+// again.
+func (c *uiCluster) Graph(ctx context.Context, as rest.ImpersonationConfig) (<-chan graph.Update, error) {
+	c.mu.Lock()
+	if c.hub == nil {
+		c.hub = &graph.Hub{Grace: time.Minute, Logger: c.log, Connect: func(as rest.ImpersonationConfig) (dynamic.Interface, error) {
+			cl, err := c.clientsFor(as)
+			return cl.Dynamic, err
+		}}
+	}
+	hub := c.hub
+	c.mu.Unlock()
+	return hub.Subscribe(ctx, as)
 }

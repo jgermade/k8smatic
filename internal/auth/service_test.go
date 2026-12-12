@@ -322,6 +322,25 @@ func TestSessionExpiry(t *testing.T) {
 	}
 }
 
+func TestPeekDoesNotRefresh(t *testing.T) {
+	e := newEnv(t)
+	sess, _ := e.setup(t, "o@example.com")
+	// Peeking all along does not keep an idle session alive.
+	for range 3 {
+		e.clock.add(SessionIdleTimeout / 3)
+		if _, ok := e.svc.Peek(sess); !ok {
+			t.Fatal("session ended early")
+		}
+	}
+	e.clock.add(time.Second)
+	if _, ok := e.svc.Peek(sess); ok {
+		t.Fatal("idle session still valid through Peek")
+	}
+	if _, ok := e.svc.Peek("nope"); ok {
+		t.Fatal("unknown token accepted")
+	}
+}
+
 func TestUserManagement(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

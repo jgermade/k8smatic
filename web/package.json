@@ -12,6 +12,7 @@
     "e2e": "sh ../scripts/e2e.sh"
   },
   "dependencies": {
+    "elkjs": "0.12.2",
     "jq79": "^0.9.0"
   },
   "devDependencies": {

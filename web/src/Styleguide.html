@@ -29,39 +29,9 @@
   const spaces = [1, 2, 3, 4, 5, 6, 7];
   const healths = ["healthy", "progressing", "unhealthy", "missing", "unknown"];
 
-  // Graph sample: positions are hand-placed here; in M3 they come from ELK.
-  const W = 150;
-  const H = 42;
-  const nodes = [
-    { id: "ing", kind: "Ingress", name: "shop", x: 40, y: 80, status: "healthy" },
-    { id: "svc", kind: "Service", name: "shop", x: 230, y: 80, status: "healthy" },
-    { id: "dep", kind: "Deployment", name: "shop", x: 40, y: 190, status: "progressing" },
-    { id: "rs", kind: "ReplicaSet", name: "shop-7d9f", x: 230, y: 190, status: "progressing" },
-    { id: "p1", kind: "Pod", name: "shop-7d9f-x2k", x: 450, y: 60, status: "healthy" },
-    { id: "p2", kind: "Pod", name: "shop-7d9f-q8m", x: 450, y: 135, status: "healthy selected" },
-    { id: "p3", kind: "Pod", name: "shop-7d9f-b4n", x: 450, y: 210, status: "unhealthy" },
-  ];
-  const edges = [
-    ["ing", "svc", "routes"],
-    ["svc", "p1", "routes"],
-    ["svc", "p2", "routes"],
-    ["svc", "p3", "routes"],
-    ["dep", "rs", "owns"],
-    ["rs", "p1", "owns"],
-    ["rs", "p2", "owns"],
-    ["rs", "p3", "owns"],
-  ];
-  const at = (id: string) => nodes.find((n) => n.id === id)!;
-  const path = (from: string, to: string) => {
-    const a = at(from);
-    const b = at(to);
-    const x1 = a.x + W;
-    const y1 = a.y + H / 2;
-    const x2 = b.x;
-    const y2 = b.y + H / 2;
-    const mx = (x1 + x2) / 2;
-    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
-  };
+  // Graph: the real component, drawing a fixture instead of the live stream.
+  const [ResourceGraph] = await $importAll(["./components/ResourceGraph.html"]);
+  const { sample } = await import("./lib/graph.sample");
 
   let theme = "system";
   let values: Record<string, string> = {};
@@ -422,39 +392,13 @@
   <section id="graph" class="card">
     <h2>Graph</h2>
     <p class="muted">
-      The vocabulary of the M3 resource graph. Nodes carry a kind, a monospace name and a status
-      stripe; containers group them by namespace (dashed) and Helm release (tinted); ownership edges
-      are solid, traffic edges dashed; the selected node has the accent ring.
+      The resource graph component with a sample cluster. Nodes carry a kind, a monospace name, a
+      status stripe and shape; a Deployment's Pods fold into one node with a count. Namespaces are
+      dashed containers, Helm releases tinted ones; click a header to collapse it (kube-system
+      starts collapsed). Edges: owns solid, routes dashed, mounts dotted. Drag to pan, wheel to
+      zoom, click a node for its details.
     </p>
-    <svg class="graph" viewBox="0 0 640 290" role="img" aria-label="Sample resource graph">
-      <g class="g-group namespace">
-        <rect x="10" y="10" width="620" height="270" rx="2" />
-        <text x="22" y="28">namespace shop</text>
-      </g>
-      <g class="g-group release">
-        <rect x="26" y="40" width="588" height="228" rx="2" />
-        <text x="38" y="58">release shop/web</text>
-      </g>
-      <path
-        :each="e in edges"
-        :key="e[0] + e[1]"
-        class="g-edge"
-        :class="e[2]"
-        :d="path(e[0], e[1])"
-      />
-      <g
-        :each="n in nodes"
-        :key="n.id"
-        class="g-node"
-        :class="n.status"
-        :transform="`translate(${n.x},${n.y})`"
-      >
-        <rect class="box" :width="W" :height="H" rx="2" />
-        <rect class="stripe" width="4" :height="H" />
-        <text class="kind" x="14" y="16">{{ n.kind }}</text>
-        <text class="name" x="14" y="32">{{ n.name }}</text>
-      </g>
-    </svg>
+    <ResourceGraph :graph="sample" />
   </section>
 </div>
 
@@ -705,11 +649,5 @@
   }
   .sg-form {
     max-width: 420px;
-  }
-  .graph {
-    width: 100%;
-    max-width: 720px;
-    height: auto;
-    display: block;
   }
 </style>

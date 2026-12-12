@@ -351,6 +351,22 @@ func (s *Service) Session(token string) (User, bool) {
 	return u, true
 }
 
+// Peek is Session without refreshing it: long-lived streams use it to notice a
+// session that ended (logout, expiry, removed user) without keeping it alive.
+func (s *Service) Peek(token string) (User, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[sha256.Sum256([]byte(token))]
+	if !ok {
+		return User{}, false
+	}
+	now := s.now()
+	if now.After(sess.created.Add(SessionTTL)) || now.After(sess.lastSeen.Add(SessionIdleTimeout)) {
+		return User{}, false
+	}
+	return s.userByIDLocked(sess.userID)
+}
+
 // Logout ends a session.
 func (s *Service) Logout(token string) {
 	s.mu.Lock()

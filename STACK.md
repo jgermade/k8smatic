@@ -33,7 +33,7 @@ internal/bootstrap/  idempotent init: plan, firewall, install, service, readines
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
 internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
-internal/graph/      (M3) resource graph from watches
+internal/graph/      resource graph: Build (pure), Watch (informers), Hub (one watch per identity)
 web/                 jq79 + TS frontend (Vite+): src/App.html, src/views/*.html, src/lib/*.ts
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
 examples/            example stack file, its JSON Schema copy and a local chart
@@ -239,6 +239,34 @@ Security invariants:
   ClusterRole for it.
 - A read-only "viewer" role is a possible later addition, not in scope now.
 
+## Resource graph
+
+- `internal/graph.Build` turns objects into nodes and edges: `owns` (ownerReferences),
+  `routes` (Service selectors to Pods; Ingress, Gateway API routes and Traefik
+  IngressRoutes to Services; Gateways to routes) and `mounts` (Pod to PVC). The Helm
+  release (`meta.helm.sh/release-*` annotations) is inherited down the owner chain.
+  Health comes from kstatus. ReplicaSets scaled to zero are dropped.
+- `Watch` uses dynamic informers on `graph.Resources`. **Secrets and ConfigMaps are
+  never watched**: the graph holds no secret data. Kinds the identity cannot list
+  are skipped and reported in `missing`. managedFields and last-applied annotations
+  are stripped from the caches. Snapshots are debounced (300 ms quiet, 2 s max).
+- `Hub` runs one watch per impersonated identity, shared by its tabs, stopped a
+  minute after the last one closes. Watches always run as the web user
+  (impersonation), never as k8smatic's own credentials.
+- `GET /api/graph/events` is a server-sent event stream of whole snapshots
+  (`graph`), `error` when the watch fails, and `end` when the session ends or the
+  role changes (re-checked every 15 s with `auth.Peek`, which does not refresh the
+  session: an open graph tab does not keep an idle session alive).
+- Web: `src/lib/graph.ts` (pure, unit-tested) folds a Deployment's ReplicaSets away,
+  collapses Pods of one owner into a counted node, nests release groups in namespace
+  groups, collapses groups, and builds the ELK input (ROOT coordinates).
+  `src/lib/layout.ts` runs ELK in a worker. `src/components/ResourceGraph.html` draws
+  it (pan, zoom, keyboard-focusable nodes, details panel); `src/views/Graph.html`
+  feeds it from the stream. The styleguide draws it from `src/lib/graph.sample.ts`,
+  which `e2e/graph.spec.ts` exercises without a cluster.
+- Reactive statements (`$:`) must not write store values they read (jq79 stops
+  after 100 rounds); keep counters and similar state in closures.
+
 ## Local development
 
 - Mail: run Mailpit from its binary (SMTP `localhost:1025`, UI `localhost:8025`).
@@ -273,7 +301,8 @@ Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
 standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
 (`helm.sh/helm/v4`, which brings client-go and the Kubernetes libraries), and
 `sigs.k8s.io/yaml`, `github.com/go-webauthn/webauthn` (passkeys); web: jq79,
-vite-plus, typescript, `@playwright/test` (dev, pinned exactly; E2E only). Approved direction, added when the code needs it: elkjs.
+vite-plus, typescript, elkjs (pinned exactly; graph layout, run in a Web Worker),
+`@playwright/test` (dev, pinned exactly; E2E only).
 
 The Helm SDK makes the binary large: 110 MB unstripped, 78 MB with
 `-ldflags "-s -w" -trimpath`, 25 MB gzipped (5 MB before Helm). Release builds strip
