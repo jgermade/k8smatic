@@ -22,7 +22,10 @@
 Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with
 `init` + `apply` only.
 
-## M2 — Web foundation and auth
+## M2 — Web foundation and auth (done 2026-12-12)
+
+Everything below is done, verified by Go tests and browser E2E (`make e2e`), except
+the Kubernetes Secret store, which moves to M3 with in-cluster mode.
 
 - `k8smatic ui` (local mode, localhost only) serving the embedded jq79 app.
 - Setup mode: one-time token printed to the terminal; web form for owner email + SMTP;
@@ -36,6 +39,11 @@ Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with
 - E2E tests against Mailpit (binary) reading OTPs through its API.
 
 ## M3 — Live read-only graph and in-cluster mode
+
+- Design system: tokens (color, type, spacing), components and graph vocabulary,
+  shown on a `/styleguide/` page that the E2E tests load. First, so the graph is
+  built on it.
+- Kubernetes Secret auth store for in-cluster mode (moved from M2).
 
 - Backend builds the resource graph from watches (ownerReferences, Service selectors,
   Ingress/HTTPRoute backends) and streams updates to the browser.
@@ -69,9 +77,9 @@ gantt
     CLI MVP                       :done, m1, 2026-12-12, 1d
     Real VPS validation           :active, m1v, 2026-12-14, 3d
     section M2
-    Web foundation and auth       :m2, 2026-12-14, 19d
+    Web foundation and auth       :done, m2, 2026-12-12, 1d
     section M3
-    Graph and in-cluster mode     :m3, after m2, 35d
+    Graph and in-cluster mode     :m3, 2026-12-12, 38d
     section M4
     Actions and visual diff       :m4, after m3, 20d
     section M5

@@ -4,7 +4,7 @@
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
-.PHONY: all check check-go check-web web build
+.PHONY: all check check-go check-web web build e2e
 
 all: check build
 
@@ -26,3 +26,7 @@ web:
 ## build: build the web UI and the k8smatic binary into bin/
 build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/k8smatic ./cmd/k8smatic
+
+## e2e: browser tests against the built binary and a pinned Mailpit (scripts/e2e.sh)
+e2e: build
+	sh scripts/e2e.sh

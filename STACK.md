@@ -198,8 +198,17 @@ Security invariants:
 ## Local development
 
 - Mail: run Mailpit from its binary (SMTP `localhost:1025`, UI `localhost:8025`).
-  End-to-end tests read OTPs through the Mailpit HTTP API.
+  `scripts/mailpit.sh` downloads the pinned version into `.tmp/bin/` and checks its
+  sha256 (bump the version and all four sums together).
 - Go unit tests use an in-process fake SMTP; they do not require Mailpit.
+- Browser E2E (`make e2e`, `web/e2e/`, Playwright, Chromium only): `scripts/e2e.sh`
+  starts Mailpit and the built `bin/k8smatic ui` in a throwaway `HOME`, then runs
+  the specs, which read codes through the Mailpit API and use Chromium's CDP virtual
+  authenticator for passkeys. Without `E2E_KUBECONFIG` the UI points at an
+  unreachable API server (auth flows only); with it, the cluster view is checked
+  too. `PW_CHROMIUM_PATH` overrides the browser binary (for a preinstalled one).
+  The specs run in order against one instance; they also fail on any console
+  error, warning or CSP violation.
 
 ## Verification commands
 
@@ -208,9 +217,11 @@ make check        # everything below
 make check-go     # gofmt -l cmd internal (must be empty), go vet ./..., go test ./...
 make check-web    # cd web && npm ci && npx vp check && npx tsc --noEmit && npx vp test
 make build        # vp build into internal/web/dist, then go build -o bin/k8smatic
+make e2e          # build, then scripts/e2e.sh (needs a Playwright Chromium)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web` and `build`.
+CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web`, `build` and `e2e`.
+Changes to the web UI or to auth must pass `make e2e`.
 
 ## Dependencies
 
@@ -218,7 +229,7 @@ Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
 standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
 (`helm.sh/helm/v4`, which brings client-go and the Kubernetes libraries), and
 `sigs.k8s.io/yaml`, `github.com/go-webauthn/webauthn` (passkeys); web: jq79,
-vite-plus, typescript. Approved direction, added when the code needs it: elkjs.
+vite-plus, typescript, `@playwright/test` (dev, pinned exactly; E2E only). Approved direction, added when the code needs it: elkjs.
 
 The Helm SDK makes the binary large: 110 MB unstripped, 78 MB with
 `-ldflags "-s -w" -trimpath`, 25 MB gzipped (5 MB before Helm). Release builds strip

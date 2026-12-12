@@ -49,8 +49,11 @@ already exist; k8smatic should interoperate, not duplicate them.
    Done 2026-12-12, pending a run on a real VPS (see `RECORD/2026-12-12.m1-cli-mvp`).
 3. **M2 — Web foundation and auth:** embedded web UI (local mode), setup mode,
    owners/admins, email + OTP, passkeys. Login is required in every mode.
-4. **M3 — Live read-only graph and in-cluster mode:** graph built from the live cluster
-   via watches; deployment behind Traefik + cert-manager.
+   Done 2026-12-12 (see `RECORD/2026-12-12.m2-web-auth`); in-cluster storage
+   (Kubernetes Secret) moves to M3 with in-cluster mode.
+4. **M3 — Live read-only graph and in-cluster mode:** design system and `/styleguide/`
+   first, then the graph built from the live cluster via watches; deployment behind
+   Traefik + cert-manager.
 5. **M4 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
 6. **M5 — 0.1 release:** docs, packaging, install script.
 
@@ -66,11 +69,10 @@ gantt
     preflight, init, apply, status :done, m1, 2026-12-12, 1d
     Validate on a real VPS        :active, m1v, 2026-12-14, 3d
     section M2 Web and auth
-    Embedded UI shell, local mode :m2a, 2026-12-14, 5d
-    Setup mode + SMTP + OTP       :m2b, after m2a, 7d
-    Passkeys, owners/admins       :m2c, after m2b, 7d
+    UI, setup, OTP, passkeys, E2E :done, m2, 2026-12-12, 1d
     section M3 Graph
-    Graph builder + watch API     :m3a, after m2c, 10d
+    Design system + styleguide    :active, m3s, 2026-12-12, 3d
+    Graph builder + watch API     :m3a, after m3s, 10d
     jq79 SVG graph + ELK          :m3b, after m3a, 10d
     Grouping, collapse, panel     :m3c, after m3b, 10d
     In-cluster deployment         :m3d, after m3c, 5d
@@ -84,7 +86,7 @@ gantt
 ## Risks
 
 - **Untested on real hosts** — M1 was verified against fakes, an in-process SSH
-  server and a kubelet-less k3s API server; a real VPS run is the first M2-period task.
+  server and a kubelet-less k3s API server; a real VPS run is still pending (needs the owner's VPS).
 - **Scope creep** — the biggest risk. Mitigation: CLI MVP first, UI read-only before
   actions, no GitOps engine.
 - **Network bootstrap variance** (providers' firewalls, MTU, DNS) — keep preflight

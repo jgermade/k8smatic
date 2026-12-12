@@ -11,3 +11,7 @@ internal/web/dist/*
 
 # Go build output
 /bin/
+
+# Playwright output
+web/test-results/
+web/playwright-report/
