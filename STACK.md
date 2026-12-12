@@ -26,6 +26,8 @@ internal/version/    build metadata (set with -ldflags)
 internal/remote/     Runner interface + SSH implementation (known_hosts enforced)
 internal/preflight/  read-only host probe (probe.sh) and pure evaluation rules
 internal/web/        HTTP handler + embedded UI (dist/ is build output)
+internal/auth/       users, roles, setup token, email codes, sessions, SMTP, audit log (no HTTP)
+internal/server/     JSON API under /api, cross-site checks, impersonation, RBAC bindings
 internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit, kubeconfig
 internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
@@ -108,8 +110,11 @@ Apply internals:
 Two modes from the same binary, **both require login** and share the same setup and
 auth flow:
 
-- **Local** (`k8smatic ui`): binds to `127.0.0.1` only, uses the local kubeconfig.
-  Passkeys work on `http://localhost` (secure context). SMTP in development: Mailpit.
+- **Local** (`k8smatic ui`): binds to a loopback IP only (refuses anything else, as it
+  has no TLS), uses the cluster's kubeconfig, and keeps `auth.json` and `audit.jsonl`
+  (both `0600`) next to it in `<UserConfigDir>/k8smatic/<cluster>/`. The URL it prints
+  is `http://localhost:<port>`: `localhost` is a secure context and a valid WebAuthn
+  RP ID, an IP address is not. SMTP in development: Mailpit.
 - **In-cluster**: served behind Traefik with cert-manager TLS; passkeys need HTTPS and a
   stable domain (the WebAuthn RP ID).
 
@@ -145,6 +150,18 @@ Security invariants:
 - Users, credentials and SMTP settings are stored in a Kubernetes Secret in the
   k8smatic namespace (in-cluster) or a `0600` local file (local mode). No external DB.
 - No web UI ships, in either mode, without auth in place.
+- Sessions: random 32-byte token in the `k8smatic_session` cookie (HttpOnly,
+  SameSite=Strict, Secure over HTTPS); only its hash is kept, in memory. 12 h maximum,
+  2 h idle. A restart signs everyone out; session secrets are never persisted.
+- Code emails: one per address per 30 s and five per hour; requesting a code answers
+  the same whether or not the address is a user.
+- HTTP API: no CSRF token. Every request must carry an expected `Host` (defeats DNS
+  rebinding of the localhost listener); every non-GET `/api` request must carry an
+  `Origin` equal to the server's own origin and, when it has a body, a JSON content
+  type (so plain HTML forms cannot reach it). Request bodies are strict JSON (unknown
+  fields refused, 64 KiB maximum). API responses are `no-store`.
+- Role checks use the actor's current role from the stored state, never a copy held
+  by the session.
 
 ### Admin permissions
 
@@ -155,7 +172,9 @@ Security invariants:
   `k8smatic:owners` / `k8smatic:admins`). Permissions are plain RBAC bindings, and the
   Kubernetes audit log shows the real user.
 - Initially both groups are bound to full cluster access; namespace scoping later is
-  just RoleBindings, with no custom permission engine.
+  just RoleBindings, with no custom permission engine. `k8smatic ui` creates the
+  ClusterRoleBindings `k8smatic:owners` and `k8smatic:admins` (to `cluster-admin`)
+  when missing and never modifies existing ones, so narrowing them with kubectl sticks.
 - Every mutating action is recorded in an app-level audit log (who, what, when).
 - The identity k8smatic connects with needs the `impersonate` verb: the k3s admin
   kubeconfig has it in local mode; the in-cluster ServiceAccount gets an explicit

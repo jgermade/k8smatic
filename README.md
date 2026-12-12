@@ -13,6 +13,7 @@ k8smatic preflight root@203.0.113.7      # read-only readiness report
 k8smatic init -f stack.yaml              # install or update k3s (idempotent)
 k8smatic apply -f stack.yaml             # install or upgrade the stack's releases
 k8smatic status -f stack.yaml            # nodes, releases and their health
+k8smatic ui -f stack.yaml                # web UI on http://localhost:7979 (sign-in required)
 ```
 
 See [`examples/stack.yaml`](examples/stack.yaml) for the stack file format.

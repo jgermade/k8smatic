@@ -31,6 +31,9 @@ var (
 	ErrNotFound      = errors.New("user not found")
 	ErrExists        = errors.New("a user with this email already exists")
 	ErrInvalidEmail  = errors.New("invalid email address")
+	ErrInvalidRole   = errors.New("unknown role")
+	ErrInvalidSMTP   = errors.New("invalid SMTP settings")
+	ErrMail          = errors.New("sending email failed")
 )
 
 // Limits and lifetimes.
@@ -183,7 +186,7 @@ func (s *Service) StartSetup(ctx context.Context, token, email string, cfg SMTP)
 		cfg.Security = "starttls"
 	}
 	if err := cfg.Validate(); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrInvalidSMTP, err)
 	}
 	s.mu.Lock()
 	if err := s.checkTokenLocked(token); err != nil {
@@ -209,7 +212,7 @@ func (s *Service) StartSetup(ctx context.Context, token, email string, cfg SMTP)
 		s.mu.Lock()
 		delete(s.setups, id)
 		s.mu.Unlock()
-		return "", fmt.Errorf("sending the code failed, check the SMTP settings: %w", err)
+		return "", fmt.Errorf("%w, check the SMTP settings: %w", ErrMail, err)
 	}
 	s.audit.Record(Event{Time: s.now(), Action: "setup.code_sent", Target: email})
 	return id, nil
@@ -361,7 +364,7 @@ func (s *Service) Invite(ctx context.Context, actor User, email string, role Rol
 		return User{}, err
 	}
 	if !role.Valid() {
-		return User{}, fmt.Errorf("unknown role %q", role)
+		return User{}, fmt.Errorf("%w %q", ErrInvalidRole, role)
 	}
 	s.mu.Lock()
 	if err := s.requireOwnerLocked(actor); err != nil {
@@ -398,7 +401,7 @@ func (s *Service) Invite(ctx context.Context, actor User, email string, role Rol
 		}
 		body += "\nYou will receive a one-time code, and can then register a passkey.\n"
 		if err := s.mailer.Send(ctx, *cfg, email, "You are invited to k8smatic", body); err != nil {
-			return u, fmt.Errorf("user added, but the invitation email failed: %w", err)
+			return u, fmt.Errorf("user added, but the invitation could not be sent (%w): %w", ErrMail, err)
 		}
 	}
 	return u, nil
@@ -407,7 +410,7 @@ func (s *Service) Invite(ctx context.Context, actor User, email string, role Rol
 // SetRole changes a user's role; only owners can, and the last owner stays.
 func (s *Service) SetRole(ctx context.Context, actor User, id string, role Role) (User, error) {
 	if !role.Valid() {
-		return User{}, fmt.Errorf("unknown role %q", role)
+		return User{}, fmt.Errorf("%w %q", ErrInvalidRole, role)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -7,6 +7,7 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/registry"
+	"k8s.io/client-go/rest"
 )
 
 // NewHelm returns a Helm that talks to the cluster in kubeconfig and keeps
@@ -14,6 +15,12 @@ import (
 // from the stack file, so no `helm repo add` is needed; OCI registries use the
 // credentials of `helm registry login`.
 func NewHelm(kubeconfig, cacheDir string) (Helm, error) {
+	return NewHelmAs(kubeconfig, cacheDir, rest.ImpersonationConfig{})
+}
+
+// NewHelmAs is NewHelm acting as another identity through Kubernetes
+// impersonation; the web UI uses it so that the cluster sees who asked.
+func NewHelmAs(kubeconfig, cacheDir string, as rest.ImpersonationConfig) (Helm, error) {
 	settings := cli.New()
 	settings.KubeConfig = kubeconfig
 	settings.RepositoryCache = filepath.Join(cacheDir, "repository")
@@ -33,6 +40,7 @@ func NewHelm(kubeconfig, cacheDir string) (Helm, error) {
 		Config: func(namespace string) (*action.Configuration, error) {
 			s := cli.New()
 			s.KubeConfig = kubeconfig
+			s.KubeAsUser, s.KubeAsGroups = as.UserName, as.Groups
 			s.SetNamespace(namespace)
 			cfg := action.NewConfiguration()
 			if err := cfg.Init(s.RESTClientGetter(), namespace, "secret"); err != nil {

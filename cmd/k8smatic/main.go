@@ -21,6 +21,7 @@ Commands:
   init        Install or update k3s on a host (idempotent)
   apply       Install or upgrade the releases of a stack file
   status      Show nodes and releases with their health
+  ui          Serve the web UI on this machine
   version     Print the version
   help        Show this help
 
@@ -47,6 +48,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runApply(ctx, args[1:], stdout, stderr)
 	case "status":
 		return runStatus(ctx, args[1:], stdout, stderr)
+	case "ui":
+		return runUI(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0

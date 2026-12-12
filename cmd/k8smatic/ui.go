@@ -1,0 +1,220 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/server"
+	"github.com/jgermade/k8smatic/internal/stack"
+	"github.com/jgermade/k8smatic/internal/status"
+	"github.com/jgermade/k8smatic/internal/web"
+)
+
+// Replaced in tests.
+var (
+	ensureBindings = func(ctx context.Context, kubeconfig string) ([]string, error) {
+		cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
+		if err != nil {
+			return nil, err
+		}
+		kube, err := kubernetes.NewForConfig(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return server.EnsureBindings(ctx, kube)
+	}
+	uiMailer  auth.Mailer = auth.SMTPMailer{}
+	uiStarted             = func(addr string) {}
+)
+
+func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	file := fs.String("f", "", "stack file: its cluster, and compare the cluster with it (default: stack.yaml if it exists)")
+	name := fs.String("name", "", "cluster name, when no stack file is used")
+	kubeconfig := fs.String("kubeconfig", "", "kubeconfig (default: the one k8smatic init saved for the cluster)")
+	listen := fs.String("listen", "127.0.0.1:7979", "address to listen on (loopback only)")
+	fs.Usage = func() {
+		fmt.Fprint(stderr, "Usage: k8smatic ui [flags]\n\n"+
+			"Serves the web UI on this machine (local mode). Sign-in is required; the first\n"+
+			"run starts setup mode and prints a one-time setup link. Users and settings are\n"+
+			"kept next to the cluster's kubeconfig, in a file only you can read.\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+		return 2
+	}
+	host, port, err := net.SplitHostPort(*listen)
+	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+		fmt.Fprintf(stderr, "error: --listen must be a loopback IP and port, like 127.0.0.1:7979 (got %q): "+
+			"local mode has no TLS, so it never listens on the network\n", *listen)
+		return 2
+	}
+
+	var s *stack.Stack
+	path := *file
+	if path == "" && *name == "" {
+		if _, err := os.Stat("stack.yaml"); err == nil {
+			path = "stack.yaml"
+		}
+	}
+	if path != "" {
+		if s, err = stack.Load(path); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		if *name == "" {
+			*name = s.Metadata.Name
+		}
+	}
+	if *name == "" {
+		fmt.Fprintln(stderr, "error: pass -f stack.yaml or --name")
+		return 2
+	}
+	if !nameRE.MatchString(*name) {
+		fmt.Fprintf(stderr, "error: invalid cluster name %q\n", *name)
+		return 2
+	}
+	cfgDir, err := configDir()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	dataDir := filepath.Join(cfgDir, *name)
+	if *kubeconfig == "" {
+		*kubeconfig = filepath.Join(dataDir, "kubeconfig")
+	}
+	if _, err := os.Stat(*kubeconfig); errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(stderr, "error: no kubeconfig at %s: run k8smatic init or pass --kubeconfig\n", *kubeconfig)
+		return 1
+	}
+	cache, err := cacheDir()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	base := "http://" + net.JoinHostPort("localhost", port)
+	audit := &auth.FileAuditor{Path: filepath.Join(dataDir, "audit.jsonl"), OnError: func(err error) {
+		log.Error("writing the audit log failed", "err", err)
+	}}
+	svc, err := auth.New(ctx, auth.FileStore{Path: filepath.Join(dataDir, "auth.json")}, auth.Options{
+		Mailer: uiMailer, Audit: audit, BaseURL: base,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+
+	if created, err := ensureBindings(ctx, *kubeconfig); err != nil {
+		log.Warn("could not set up the web users' cluster permissions; cluster views will fail until it works", "err", err)
+	} else if len(created) > 0 {
+		log.Info("created ClusterRoleBindings for the web users", "bindings", created)
+	}
+
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	addr := ln.Addr().String()
+	// localhost, not the IP: browsers treat it as a secure context and
+	// WebAuthn refuses IP addresses as relying party IDs.
+	base = "http://" + net.JoinHostPort("localhost", portOf(addr))
+	handler := server.New(server.Options{
+		Auth:    svc,
+		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stack: s},
+		UI:      web.Handler(),
+		Hosts:   []string{addr, net.JoinHostPort("localhost", portOf(addr))},
+		Logger:  log,
+	})
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+
+	fmt.Fprintf(stdout, "k8smatic UI for cluster %s at %s\n", *name, base)
+	if svc.SetupRequired() {
+		token, err := svc.NewSetupToken()
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		// Printed once and never logged: the fragment is not sent to the
+		// server, so it does not end up in access logs either.
+		fmt.Fprintf(stdout, "\nNo owner yet. Open this link within %v to set up the first owner and the mail server:\n\n    %s/#setup=%s\n\n",
+			auth.SetupTokenTTL, base, token)
+	}
+	uiStarted(addr)
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdown)
+	return 0
+}
+
+func portOf(addr string) string {
+	_, p, _ := net.SplitHostPort(addr)
+	return p
+}
+
+// uiCluster connects to the cluster as each web user, keeping one set of
+// clients per identity.
+type uiCluster struct {
+	kubeconfig, cacheDir string
+	stack                *stack.Stack
+
+	mu      sync.Mutex
+	clients map[string]status.Clients
+}
+
+func (c *uiCluster) Status(ctx context.Context, as rest.ImpersonationConfig) (status.Report, error) {
+	key := as.UserName + "\x00" + fmt.Sprint(as.Groups)
+	c.mu.Lock()
+	cl, ok := c.clients[key]
+	if !ok {
+		var err error
+		if cl, err = status.NewClientsAs(c.kubeconfig, c.cacheDir, as); err != nil {
+			c.mu.Unlock()
+			return status.Report{}, err
+		}
+		if c.clients == nil {
+			c.clients = map[string]status.Clients{}
+		}
+		c.clients[key] = cl
+	}
+	c.mu.Unlock()
+	return status.Get(ctx, cl, c.stack)
+}

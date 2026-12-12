@@ -6,6 +6,7 @@ import (
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 
@@ -14,6 +15,12 @@ import (
 
 // NewClients connects to the cluster in kubeconfig.
 func NewClients(kubeconfig, cacheDir string) (Clients, error) {
+	return NewClientsAs(kubeconfig, cacheDir, rest.ImpersonationConfig{})
+}
+
+// NewClientsAs is NewClients acting as another identity through Kubernetes
+// impersonation.
+func NewClientsAs(kubeconfig, cacheDir string, as rest.ImpersonationConfig) (Clients, error) {
 	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
 	if err != nil {
 		return Clients{}, fmt.Errorf("loading kubeconfig: %w", err)
@@ -21,6 +28,7 @@ func NewClients(kubeconfig, cacheDir string) (Clients, error) {
 	// status reads every object of every release; client-go's default limit
 	// (5 requests/s) would make it take tens of seconds.
 	cfg.QPS, cfg.Burst = 50, 100
+	cfg.Impersonate = as
 	kube, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return Clients{}, err
@@ -29,7 +37,7 @@ func NewClients(kubeconfig, cacheDir string) (Clients, error) {
 	if err != nil {
 		return Clients{}, err
 	}
-	h, err := apply.NewHelm(kubeconfig, cacheDir)
+	h, err := apply.NewHelmAs(kubeconfig, cacheDir, as)
 	if err != nil {
 		return Clients{}, err
 	}

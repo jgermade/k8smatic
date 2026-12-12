@@ -4,8 +4,8 @@
 // picks up. Without a build, dist holds only .gitkeep and the handler answers
 // 503 so that `go build` and `go test` work without Node.
 //
-// The handler is not exposed by any command yet: STACK.md forbids shipping the
-// web UI before auth (M2) is in place.
+// The handler is served by `k8smatic ui` behind internal/server, which puts the
+// API and its sign-in checks in front of it.
 package web
 
 import (
