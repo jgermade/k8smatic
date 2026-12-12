@@ -95,4 +95,3 @@ gantt
 ## Open questions
 
 - k3s only, or k0s too, in M1?
-- Admin permission model (proposal in `STACK.md`: impersonation + RBAC).

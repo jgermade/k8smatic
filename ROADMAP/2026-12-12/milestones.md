@@ -29,7 +29,8 @@ Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with
   change owners. The last owner cannot be demoted or removed.
 - Passkey registration and login; email + OTP for invitation and recovery.
 - Storage in a `0600` local file (local mode) or Kubernetes Secret (in-cluster).
-- Cluster requests via Kubernetes impersonation (proposed); app-level audit log.
+- Cluster requests via Kubernetes impersonation (groups `k8smatic:owners` /
+  `k8smatic:admins`); app-level audit log of mutations.
 - E2E tests against Mailpit (binary) reading OTPs through its API.
 
 ## M3 — Live read-only graph and in-cluster mode

@@ -62,7 +62,7 @@ Role rules (enforced in the backend, covered by tests):
 
 - An admin can never change an owner's role, permissions or credentials.
 - The last remaining owner cannot be demoted, removed or delete itself.
-- Admin permission model: see "Admin permissions (proposed)" below.
+- Admin permission model: see "Admin permissions" below.
 
 Setup mode (no owner exists):
 
@@ -85,9 +85,10 @@ Security invariants:
   k8smatic namespace (in-cluster) or a `0600` local file (local mode). No external DB.
 - No web UI ships, in either mode, without auth in place.
 
-### Admin permissions (proposed, pending confirmation)
+### Admin permissions
 
-- Only owners manage users and instance settings; admins operate the cluster.
+- Only owners manage users and instance settings; admins operate the cluster and
+  cannot invite or manage any user.
 - The backend never acts with its own identity on behalf of users: every cluster
   request uses Kubernetes **impersonation** (`k8smatic:<email>`, groups
   `k8smatic:owners` / `k8smatic:admins`). Permissions are plain RBAC bindings, and the
@@ -95,6 +96,10 @@ Security invariants:
 - Initially both groups are bound to full cluster access; namespace scoping later is
   just RoleBindings, with no custom permission engine.
 - Every mutating action is recorded in an app-level audit log (who, what, when).
+- The identity k8smatic connects with needs the `impersonate` verb: the k3s admin
+  kubeconfig has it in local mode; the in-cluster ServiceAccount gets an explicit
+  ClusterRole for it.
+- A read-only "viewer" role is a possible later addition, not in scope now.
 
 ## Local development
 
