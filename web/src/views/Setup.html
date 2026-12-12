@@ -1,10 +1,11 @@
 <script :setup lang="ts">
   import type { User } from "../lib/api";
+  const { ICON } = await import("../lib/icons");
   const { api, errorMessage, setupTokenFromHash } = await import("../lib/api");
   const { passkeysSupported } = await import("../lib/webauthn");
   const { registerPasskey, defaultPasskeyName } = await import("../lib/session");
 
-  // token → form → code → passkey
+  // token -> form -> code -> passkey
   let step = "token";
   let token = setupTokenFromHash(location.hash);
   let email = "";
@@ -132,9 +133,22 @@
           :value="smtp.security"
           @change="smtp.security = $event.target.value"
         >
-          <option value="starttls">STARTTLS (port 587)</option>
-          <option value="tls">TLS (port 465)</option>
-          <option value="none">None (local servers only)</option>
+          <button>
+            <selectedcontent></selectedcontent
+            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+          </button>
+          <option value="starttls">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>STARTTLS (port 587)</span>
+          </option>
+          <option value="tls">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>TLS (port 465)</span>
+          </option>
+          <option value="none">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>None (local servers only)</span>
+          </option>
         </select>
       </label>
       <div class="row">
@@ -165,7 +179,7 @@
           @input="smtp.from = $event.target.value"
       /></label>
     </fieldset>
-    <button :disabled="busy">{{ busy ? "Sending code…" : "Send code" }}</button>
+    <button :disabled="busy">{{ busy ? "Sending code..." : "Send code" }}</button>
   </form>
 
   <form :elseif="step === 'code'" @submit.prevent="confirm">

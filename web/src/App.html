@@ -1,4 +1,5 @@
 <script :setup lang="ts">
+  const { LOGO_GEAR, LOGO_HELM } = await import("./lib/logo");
   import type { AppState, User } from "./lib/api";
   const { api, errorMessage } = await import("./lib/api");
   const [Setup, Login, Home, Users, Account] = await $importAll([
@@ -43,7 +44,12 @@
 </script>
 
 <header class="top">
-  <span class="brand">k8smatic</span>
+  <span class="brand"
+    ><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+      <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" /></svg
+    >k8smatic</span
+  >
   <nav :if="user">
     <button class="tab" :class.active="view === 'home'" @click="view = 'home'">Cluster</button>
     <button class="tab" :class.active="view === 'users'" @click="view = 'users'">Users</button>

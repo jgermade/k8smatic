@@ -1,13 +1,16 @@
 <script :setup lang="ts">
+  const { LOGO_GEAR, LOGO_HELM } = await import("./lib/logo");
+  const { ICON, shapeFor } = await import("./lib/icons");
   // The living reference for k8smatic's look: every token and shared class from
   // src/styles, shown as the app uses them. Static: no API calls, no data.
 
   const groups = [
     {
-      name: "Surfaces and lines",
-      tokens: ["bg", "surface", "surface-sunken", "line", "line-strong"],
+      name: "Paper and rules",
+      tokens: ["bg", "surface", "surface-sunken", "line", "line-strong", "grid"],
     },
-    { name: "Text", tokens: ["fg", "fg-muted"] },
+    { name: "Ink", tokens: ["fg", "fg-muted"] },
+    { name: "Chrome", tokens: ["chrome-bg", "chrome-fg", "chrome-muted", "chrome-accent"] },
     { name: "Accent", tokens: ["accent", "accent-fg", "accent-soft"] },
     {
       name: "Health",
@@ -96,7 +99,12 @@
 </script>
 
 <header class="top">
-  <span class="brand">k8smatic</span>
+  <span class="brand"
+    ><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+      <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" /></svg
+    >k8smatic</span
+  >
   <span class="muted">styleguide</span>
   <span class="who">
     <span class="muted">Theme</span>
@@ -112,6 +120,7 @@
   <h1>Styleguide</h1>
   <nav class="toc">
     <a href="#principles">Principles</a>
+    <a href="#mark">Mark</a>
     <a href="#color">Color</a>
     <a href="#type">Type</a>
     <a href="#space">Space</a>
@@ -125,31 +134,84 @@
     <h2>Principles</h2>
     <ul>
       <li>
-        <strong>Color means state.</strong> Surfaces are neutral; one accent marks actions and
-        selection; green, amber, red and grey are reserved for health, so a red thing is always a
-        problem.
+        <strong>A technical drawing, not a dashboard template.</strong> Warm paper with a dot grid,
+        ink lines, square corners and registration marks on every panel. In dark: graphite and pale
+        ink.
       </li>
       <li>
-        <strong>Never color alone.</strong> Every state also has a shape and a word (badges, node
-        stripes, edge styles).
+        <strong>Ink does the work.</strong> Structure and the primary action are ink. One signal
+        indigo marks links, focus, selection and the helm of the mark.
       </li>
       <li>
-        <strong>Dense and calm.</strong> 14px text, a 4px grid, thin lines, no shadows except
-        overlays. An instrument panel, not a landing page.
+        <strong>Color means state.</strong> Green, amber, red and grey are reserved for health,
+        teal-blue for "changed" in diffs. A red thing is always a problem.
       </li>
       <li>
-        <strong>Identifiers are monospace.</strong> Resource names, namespaces, versions and charts
-        look like what you would type in <code>kubectl</code>.
+        <strong>Never color alone.</strong> Every state also has a shape and a word: tags, node
+        stripes, edge styles.
       </li>
       <li>
-        <strong>Light and dark from the same tokens.</strong> Every text color meets WCAG AA in
-        both; a unit test checks it.
+        <strong>Glyphs are drawn.</strong> Every icon, check, caret, shape and separator is an SVG
+        from <code>src/lib/icons.ts</code>; no Unicode symbols in text. Checkboxes and radios are
+        drawn over an invisible native input; selects use <code>&lt;selectedcontent&gt;</code>.
       </li>
       <li>
-        <strong>Strict CSP.</strong> No inline styles or scripts anywhere; styles come from
-        <code>src/styles</code> and component <code>&lt;style&gt;</code> blocks.
+        <strong>Monospace is the voice.</strong> Titles, labels, buttons and every Kubernetes
+        identifier, as typed in <code>kubectl</code>. Body text stays in the system sans.
+      </li>
+      <li>
+        <strong>Dense and calm.</strong> 14px text, 4px spacing on a 16px paper grid, hairlines, no
+        soft shadows.
+      </li>
+      <li>
+        <strong>Checked, not promised.</strong> Every text color meets WCAG AA in both schemes (unit
+        test), and the pages run under a strict CSP with no inline styles.
       </li>
     </ul>
+  </section>
+
+  <section id="mark" class="card">
+    <h2>Mark</h2>
+    <p>
+      A seven-tooth gear holding a seven-spoke helm, spokes aligned with the teeth: the machine that
+      builds the cluster and the wheel that steers it. Two close indigos: the gear one step deeper
+      than the helm, lighter on ink. Drawn by <code>scripts/logo.py</code>.
+    </p>
+    <div class="marks">
+      <div class="mark-tile paper">
+        <svg class="logo xl" viewBox="0 0 64 64" role="img" aria-label="k8smatic mark">
+          <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+          <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" />
+        </svg>
+      </div>
+      <div class="mark-tile ink top">
+        <svg class="logo xl" viewBox="0 0 64 64" aria-hidden="true">
+          <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+          <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" />
+        </svg>
+      </div>
+      <div class="mark-tile paper sizes">
+        <svg
+          :each="n in [48, 32, 24, 16]"
+          :key="n"
+          class="logo"
+          :class="'s' + n"
+          viewBox="0 0 64 64"
+          aria-hidden="true"
+        >
+          <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+          <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" />
+        </svg>
+      </div>
+      <div class="mark-tile paper lockup">
+        <span class="brand on-paper"
+          ><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+            <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+            <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" /></svg
+          >k8smatic</span
+        >
+      </div>
+    </div>
   </section>
 
   <section id="color" class="card">
@@ -190,9 +252,9 @@
     </div>
     <h3>Radius</h3>
     <div class="row">
-      <span class="shape r-sm">--radius-sm</span>
-      <span class="shape r">--radius</span>
-      <span class="shape r-lg">--radius-lg</span>
+      <span class="radius-sample r-sm">--radius-sm</span>
+      <span class="radius-sample r">--radius</span>
+      <span class="radius-sample r-lg">--radius-lg</span>
     </div>
   </section>
 
@@ -216,11 +278,71 @@
       <label
         >Namespace
         <select>
-          <option>default</option>
-          <option>kube-system</option>
+          <button>
+            <selectedcontent></selectedcontent
+            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+          </button>
+          <option>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>default</span>
+          </option>
+          <option>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>kube-system</span>
+          </option>
         </select>
       </label>
       <label>Invalid <input aria-invalid="true" value="not-an-email" /></label>
+      <fieldset>
+        <legend>Choices</legend>
+        <div class="row wrap">
+          <label class="choice"
+            ><input type="checkbox" checked /><svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect class="frame" x="0.5" y="0.5" width="15" height="15" rx="1" />
+              <path class="mark tick" d="M3.5 8.5 L6.5 11.5 L12.5 4.5" /></svg
+            >Wait for rollout</label
+          >
+          <label class="choice"
+            ><input type="checkbox" /><svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect class="frame" x="0.5" y="0.5" width="15" height="15" rx="1" />
+              <path class="mark tick" d="M3.5 8.5 L6.5 11.5 L12.5 4.5" /></svg
+            >Dry run</label
+          >
+          <label class="choice"
+            ><input type="checkbox" disabled /><svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect class="frame" x="0.5" y="0.5" width="15" height="15" rx="1" />
+              <path class="mark tick" d="M3.5 8.5 L6.5 11.5 L12.5 4.5" /></svg
+            >Disabled</label
+          >
+        </div>
+        <div class="row wrap">
+          <label class="choice"
+            ><input type="radio" name="sg-sec" checked /><svg
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <circle class="frame" cx="8" cy="8" r="7.5" />
+              <circle class="mark pip" cx="8" cy="8" r="3.5" /></svg
+            >STARTTLS</label
+          >
+          <label class="choice"
+            ><input type="radio" name="sg-sec" /><svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle class="frame" cx="8" cy="8" r="7.5" />
+              <circle class="mark pip" cx="8" cy="8" r="3.5" /></svg
+            >TLS</label
+          >
+          <label class="choice"
+            ><input type="radio" name="sg-sec" disabled /><svg
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <circle class="frame" cx="8" cy="8" r="7.5" />
+              <circle class="mark pip" cx="8" cy="8" r="3.5" /></svg
+            >None</label
+          >
+        </div>
+      </fieldset>
+
       <fieldset>
         <legend>Group</legend>
         <div class="row">
@@ -237,7 +359,11 @@
   <section id="status" class="card">
     <h2>Status</h2>
     <div class="row wrap">
-      <span :each="h in healths" :key="h" class="badge" :class="h">{{ h }}</span>
+      <span :each="h in healths" :key="h" class="badge" :class="h"
+        ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path fill-rule="evenodd" :d="shapeFor(h)" /></svg
+        >{{ h }}</span
+      >
     </div>
     <p class="muted">
       Shapes: dot = healthy, half = progressing, triangle = unhealthy or missing, ring = unknown.
@@ -248,11 +374,19 @@
     <h2>Lists and tables</h2>
     <ul class="list">
       <li>
-        <span class="badge healthy">healthy</span><strong class="id">traefik/traefik</strong>
+        <span class="badge healthy"
+          ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+            <path fill-rule="evenodd" :d="shapeFor('healthy')" /></svg
+          >healthy</span
+        ><strong class="id">traefik/traefik</strong>
         <span class="muted id">traefik 39.0.0</span>
       </li>
       <li>
-        <span class="badge unhealthy">unhealthy</span><strong class="id">shop/web</strong>
+        <span class="badge unhealthy"
+          ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+            <path fill-rule="evenodd" :d="shapeFor('unhealthy')" /></svg
+          >unhealthy</span
+        ><strong class="id">shop/web</strong>
         <span class="muted id">web 1.4.2</span>
         <ul class="problems">
           <li>Deployment/web: 1 of 3 replicas available</li>
@@ -294,11 +428,11 @@
     </p>
     <svg class="graph" viewBox="0 0 640 290" role="img" aria-label="Sample resource graph">
       <g class="g-group namespace">
-        <rect x="10" y="10" width="620" height="270" rx="10" />
+        <rect x="10" y="10" width="620" height="270" rx="2" />
         <text x="22" y="28">namespace shop</text>
       </g>
       <g class="g-group release">
-        <rect x="26" y="40" width="588" height="228" rx="8" />
+        <rect x="26" y="40" width="588" height="228" rx="2" />
         <text x="38" y="58">release shop/web</text>
       </g>
       <path
@@ -315,8 +449,8 @@
         :class="n.status"
         :transform="`translate(${n.x},${n.y})`"
       >
-        <rect class="box" :width="W" :height="H" rx="6" />
-        <rect class="stripe" width="4" :height="H" rx="2" />
+        <rect class="box" :width="W" :height="H" rx="2" />
+        <rect class="stripe" width="4" :height="H" />
         <text class="kind" x="14" y="16">{{ n.kind }}</text>
         <text class="name" x="14" y="32">{{ n.name }}</text>
       </g>
@@ -428,6 +562,71 @@
   .sw-change-soft {
     background: var(--change-soft);
   }
+  .sw-grid {
+    background: var(--grid);
+  }
+  .sw-chrome-bg {
+    background: var(--chrome-bg);
+  }
+  .sw-chrome-fg {
+    background: var(--chrome-fg);
+  }
+  .sw-chrome-muted {
+    background: var(--chrome-muted);
+  }
+  .sw-chrome-accent {
+    background: var(--chrome-accent);
+  }
+  .marks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-3);
+  }
+  .mark-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    min-height: 160px;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+  }
+  .mark-tile.paper {
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .mark-tile.top {
+    min-height: 160px;
+  }
+  .logo.xl {
+    width: 104px;
+    height: 104px;
+  }
+  .logo.s48 {
+    width: 48px;
+    height: 48px;
+  }
+  .logo.s32 {
+    width: 32px;
+    height: 32px;
+  }
+  .logo.s24 {
+    width: 24px;
+    height: 24px;
+  }
+  .logo.s16 {
+    width: 16px;
+    height: 16px;
+  }
+  .brand.on-paper {
+    color: var(--fg);
+    font-size: var(--text-xl);
+    gap: var(--space-3);
+  }
+  .brand.on-paper .logo {
+    width: 40px;
+    height: 40px;
+  }
   .type-row,
   .space-row {
     display: grid;
@@ -488,7 +687,7 @@
   .sp-7 {
     width: var(--space-7);
   }
-  .shape {
+  .radius-sample {
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--line-strong);
     background: var(--surface-sunken);

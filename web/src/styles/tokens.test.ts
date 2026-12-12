@@ -39,7 +39,11 @@ const pairs: [string, string][] = [
   ["change", "change-soft"],
   ["fg", "accent-soft"],
   ["accent-fg", "accent"],
+  ["bg", "fg"], // primary button: paper on ink
   ["surface", "bad"], // danger button
+  ["chrome-fg", "chrome-bg"],
+  ["chrome-muted", "chrome-bg"],
+  ["chrome-accent", "chrome-bg"],
 ];
 
 describe("design tokens", () => {

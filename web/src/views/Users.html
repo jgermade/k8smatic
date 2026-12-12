@@ -1,5 +1,6 @@
 <script :setup="{ user }" lang="ts">
   import type { Role, User } from "../lib/api";
+  const { ICON } = await import("../lib/icons");
   const { api, errorMessage } = await import("../lib/api");
 
   let users: User[] = [];
@@ -71,8 +72,20 @@
             @change="setRole(u, $event.target.value)"
             aria-label="Role"
           >
-            <option value="owner">owner</option>
-            <option value="admin">admin</option>
+            <button>
+              <selectedcontent></selectedcontent
+              ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path :d="ICON.caret" />
+              </svg>
+            </button>
+            <option value="owner">
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+              ><span>owner</span>
+            </option>
+            <option value="admin">
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+              ><span>admin</span>
+            </option>
           </select>
           <span :else>{{ u.role }}</span>
         </td>
@@ -103,8 +116,18 @@
       @input="email = $event.target.value"
     />
     <select name="invite-role" aria-label="Role" :value="role" @change="role = $event.target.value">
-      <option value="admin">admin</option>
-      <option value="owner">owner</option>
+      <button>
+        <selectedcontent></selectedcontent
+        ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+      </button>
+      <option value="admin">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+        ><span>admin</span>
+      </option>
+      <option value="owner">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+        ><span>owner</span>
+      </option>
     </select>
     <button :disabled="busy">Invite</button>
   </form>

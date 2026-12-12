@@ -38,7 +38,7 @@ function descriptors(
   }));
 }
 
-/** Options from /api/passkeys/register/begin → navigator.credentials.create. */
+/** Options from /api/passkeys/register/begin -> navigator.credentials.create. */
 export function creationOptions(json: {
   publicKey: Record<string, any>;
 }): CredentialCreationOptions {
@@ -53,7 +53,7 @@ export function creationOptions(json: {
   };
 }
 
-/** Options from /api/passkeys/login/begin → navigator.credentials.get. */
+/** Options from /api/passkeys/login/begin -> navigator.credentials.get. */
 export function requestOptions(json: { publicKey: Record<string, any> }): CredentialRequestOptions {
   const pk = json.publicKey;
   return {
@@ -65,7 +65,7 @@ export function requestOptions(json: { publicKey: Record<string, any> }): Creden
   };
 }
 
-/** The browser's answer → the JSON the server parses. */
+/** The browser's answer -> the JSON the server parses. */
 export function credentialJSON(cred: PublicKeyCredential): Record<string, unknown> {
   const r = cred.response;
   const response: Record<string, unknown> = { clientDataJSON: bytesToB64url(r.clientDataJSON) };
