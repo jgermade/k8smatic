@@ -26,7 +26,10 @@ already exist; k8smatic should interoperate, not duplicate them.
 - **Backend: Go.** Helm SDK and client-go are native; the result is a single static
   binary with the web UI embedded (`embed`). Rust/kube-rs was considered, but Helm
   would have to be driven through its CLI.
-- **Frontend: Vue + Vue Flow**, with **ELK** (elkjs) for automatic layout.
+- **Frontend: jq79 + TypeScript + Vite+**, typescript-go for type checking. Graph
+  view: elkjs layout + SVG rendered by jq79 components (Vue Flow dropped: Vue-only).
+- **Web auth:** owner/admin roles, setup mode with a terminal token, email + OTP and
+  passkeys. Local mode (localhost only) and in-cluster mode. See `STACK.md`.
 - **Graph model**, derived with zero user configuration:
   - `ownerReferences` (Deployment → ReplicaSet → Pod, StatefulSet → Pod, …)
   - Service selectors → Pods / workloads
@@ -42,10 +45,11 @@ already exist; k8smatic should interoperate, not duplicate them.
 
 1. **M0 — Foundations:** repo scaffold, Go module, Vue app skeleton, CI, `STACK.md`.
 2. **M1 — CLI MVP:** `init` over SSH, `apply` of a stack YAML, `status`.
-3. **M2 — Live read-only graph:** web UI embedded in the binary, graph built from the
-   live cluster via watches.
-4. **M3 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
-5. **M4 — 0.1 release:** docs, license, packaging, install script.
+3. **M2 — Live read-only graph:** web UI embedded in the binary (local mode), graph
+   built from the live cluster via watches.
+4. **M3 — Auth and in-cluster mode:** setup mode, owner/admin, email + OTP, passkeys.
+5. **M4 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
+6. **M5 — 0.1 release:** docs, packaging, install script.
 
 Details per milestone in [milestones.md](./milestones.md).
 
@@ -62,13 +66,17 @@ gantt
     status                        :m1d, after m1c, 5d
     section M2 Read-only graph
     Graph builder + watch API     :m2a, after m1d, 10d
-    Vue Flow + ELK view           :m2b, after m2a, 10d
+    jq79 SVG graph + ELK          :m2b, after m2a, 10d
     Grouping, collapse, panel     :m2c, after m2b, 10d
-    section M3 Actions
-    diff / upgrade / rollback     :m3a, after m2c, 10d
-    Visual diff in graph          :m3b, after m3a, 10d
-    section M4 Release
-    Docs, license, packaging      :m4, after m3b, 7d
+    section M3 Auth
+    Setup mode + SMTP + OTP       :m3a, after m2c, 7d
+    Passkeys, owner/admin         :m3b, after m3a, 7d
+    In-cluster deployment         :m3c, after m3b, 5d
+    section M4 Actions
+    diff / upgrade / rollback     :m4a, after m3c, 10d
+    Visual diff in graph          :m4b, after m4a, 10d
+    section M5 Release
+    Docs, packaging               :m5, after m4b, 7d
 ```
 
 ## Risks
@@ -79,12 +87,11 @@ gantt
   checks explicit and report-only before changing anything.
 - **Graph clutter** on real clusters — grouping and collapsing are part of M2, not a
   later polish task.
-- **Security of the web UI** — it holds cluster-admin power; auth and binding to
-  localhost by default must be decided before M3 actions ship.
+- **Security of the web UI** — it holds cluster-admin power; auth (M3) ships before
+  actions (M4), and local mode binds to localhost only.
 
 ## Open questions
 
-- License (Apache-2.0 vs MIT vs AGPL).
 - k3s only, or k0s too, in M1?
-- Stack file format: own schema or Helmfile-compatible?
-- UI access model: localhost + SSH tunnel, or an in-cluster deployment with auth?
+- Does local mode also require login, or is localhost binding enough?
+- Admin permissions: all-or-nothing, or scoped by namespace later?

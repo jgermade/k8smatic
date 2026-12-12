@@ -1,21 +1,104 @@
 # STACK.md
 
-Project-specific rules for k8smatic. Generic rules live in [AGENTS.md](./AGENTS.md).
+Project-specific rules for k8smatic. Generic rules live in [AGENTS.md](./AGENTS.md);
+this file wins for anything project-specific.
 
-> Status: placeholder until M0 scaffolding lands. Stack choices below are the
-> current direction (see `RECORD/2026-12-12.project-vision`), not yet code.
+Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 
 ## Stack
 
-- Backend / CLI: Go (Helm SDK, client-go), single binary.
-- Web UI: Vue + Vue Flow + elkjs, built and embedded into the Go binary.
-- Target clusters: k3s (bootstrapped over SSH).
+| Area | Choice |
+|------|--------|
+| Backend / CLI | Go, single static binary. Helm SDK + client-go. |
+| Web UI | [jq79](https://github.com/jgermade/jq79) single-file `.html` components, TypeScript, Vite+ (with the `jq79/vite` plugin). Built assets embedded in the Go binary (`embed`). |
+| Type checking | TypeScript 7 (typescript-go, native) with `--noEmit`. Vite+ only transpiles. |
+| Graph view | elkjs for layout, SVG rendered by jq79 components, framework-agnostic pan/zoom. |
+| Target clusters | k3s, bootstrapped over SSH. |
+| Web auth | Email + OTP and passkeys (WebAuthn). |
+| Dev mail | [Mailpit](https://mailpit.axllent.org/) run from its binary (no containers). |
+| License | Apache-2.0. |
+
+## Layout (target, created in M0)
+
+```
+cmd/k8smatic/        CLI entry point
+internal/bootstrap/  preflight + k3s install over SSH
+internal/stack/      stack file schema, validation, apply (Helm SDK)
+internal/graph/      resource graph from watches
+internal/web/        HTTP API, auth, embedded UI
+web/                 jq79 + TS frontend (Vite+)
+```
+
+## Frontend rules
+
+- Components stay thin. Logic (graph model, API client, layout, diff) lives in plain
+  `.ts` modules, because the TS inside `.html` components is transpiled but **not
+  type-checked**.
+- The UI must run under a strict CSP without `'unsafe-eval'` (jq79 `safeEval`).
+
+## Stack file
+
+Own versioned schema (`apiVersion: k8smatic/v1`) covering cluster settings and
+releases in one file. The `releases` section mirrors Helmfile's shape
+(`name`, `namespace`, `chart`, `version`, `values`) so conversion stays trivial.
+
+## Web access and auth
+
+Two modes from the same binary:
+
+- **Local** (`k8smatic ui`): binds to `127.0.0.1` only, uses the local kubeconfig.
+- **In-cluster**: served behind Traefik with cert-manager TLS; passkeys need HTTPS and a
+  stable domain (the WebAuthn RP ID).
+
+Roles:
+
+- **owner** — exactly one. Manages admins, SMTP and instance settings; also has every
+  admin permission.
+- **admin** — operates the cluster through the UI. Invited by the owner by email.
+
+Setup mode (no owner configured):
+
+1. The binary starts in setup mode and prints a one-time **setup token** to the
+   terminal (stdout / pod logs). Only setup endpoints are exposed.
+2. In the web, the token unlocks a form for the **owner email** and the **SMTP
+   settings**.
+3. An OTP is sent to that email through that SMTP. Entering it confirms both at once:
+   the email belongs to the owner and the SMTP works.
+4. Only then is anything persisted; setup mode ends and the owner registers a passkey.
+
+Login: passkey as the daily method; email + OTP for invitations and recovery.
+
+Security invariants:
+
+- Setup token: single-use, short-lived, compared in constant time, never persisted
+  in plain text.
+- OTPs: short-lived, stored hashed, attempt-limited.
+- Users, credentials and SMTP settings are stored in a Kubernetes Secret in the
+  k8smatic namespace (in-cluster) or a `0600` local file (local mode). No external DB.
+- No mutating cluster action ships in the in-cluster mode before auth is in place.
+
+## Local development
+
+- Mail: run Mailpit from its binary (SMTP `localhost:1025`, UI `localhost:8025`).
+  End-to-end tests read OTPs through the Mailpit HTTP API.
+- Go unit tests use an in-process fake SMTP; they do not require Mailpit.
 
 ## Verification commands
 
-TBD in M0 (expected: `go vet ./...`, `go test ./...`, web lint/test/build).
+To be confirmed when M0 scaffolding lands:
+
+```sh
+gofmt -l . && go vet ./... && go test ./...
+cd web && vp lint && vp test && tsc --noEmit && vp build
+```
+
+## Dependencies
+
+Do not add or upgrade dependencies without asking (AGENTS.md). Approved direction,
+added when the code needs them: Helm SDK, client-go, an SSH client
+(`golang.org/x/crypto/ssh`), a WebAuthn library (`go-webauthn/webauthn`), jq79, elkjs.
 
 ## Boundaries
 
 - Never run bootstrap commands against real hosts from tests; use fakes or local VMs.
-- The web UI must bind to localhost by default.
+- Never log the setup token after first print, OTPs, SMTP passwords or kubeconfigs.
