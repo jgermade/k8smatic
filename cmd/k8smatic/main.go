@@ -20,6 +20,7 @@ Commands:
   preflight   Check whether a host is ready for k3s (read-only)
   init        Install or update k3s on a host (idempotent)
   apply       Install or upgrade the releases of a stack file
+  status      Show nodes and releases with their health
   version     Print the version
   help        Show this help
 
@@ -44,6 +45,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runInit(ctx, args[1:], stdout, stderr)
 	case "apply":
 		return runApply(ctx, args[1:], stdout, stderr)
+	case "status":
+		return runStatus(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0

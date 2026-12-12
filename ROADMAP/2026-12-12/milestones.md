@@ -7,7 +7,7 @@
 - CI: lint, test, build. `STACK.md` verification commands confirmed.
 - `LICENSE` (Apache-2.0).
 
-## M1 — CLI MVP
+## M1 — CLI MVP (done 2026-12-12; real-VPS validation pending)
 
 - `k8smatic preflight <host>`: SSH reachability, OS, ports, firewall, DNS, MTU.
   Report-only. **Done 2026-12-12.**
@@ -17,7 +17,7 @@
 - `k8smatic apply -f stack.yaml`: install/upgrade the declared charts with pinned
   versions using the Helm SDK. Idempotent. Own schema (`k8smatic/v1`).
   **Done 2026-12-12** (Helm 4 SDK; also `init -f`).
-- `k8smatic status`: nodes, releases and their health.
+- `k8smatic status`: nodes, releases and their health. **Done 2026-12-12.**
 
 Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with
 `init` + `apply` only.
@@ -64,11 +64,12 @@ gantt
     title k8smatic milestones
     dateFormat YYYY-MM-DD
     section M0
-    Foundations                   :m0, 2026-12-14, 7d
+    Foundations                   :done, m0, 2026-12-12, 1d
     section M1
-    CLI MVP                       :m1, after m0, 32d
+    CLI MVP                       :done, m1, 2026-12-12, 1d
+    Real VPS validation           :active, m1v, 2026-12-14, 3d
     section M2
-    Web foundation and auth       :m2, after m1, 19d
+    Web foundation and auth       :m2, 2026-12-14, 19d
     section M3
     Graph and in-cluster mode     :m3, after m2, 35d
     section M4

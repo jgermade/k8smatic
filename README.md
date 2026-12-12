@@ -3,7 +3,7 @@
 From an empty VPS or bare-metal host to a usable Kubernetes cluster with one binary,
 managed through a web UI built around a live resource graph.
 
-Status: early development (M0 foundations done). Current plan:
+Status: early development (CLI MVP done, not yet validated on a real VPS). Current plan:
 [`ROADMAP/2026-12-12/`](ROADMAP/2026-12-12/).
 
 ## Usage
@@ -12,6 +12,7 @@ Status: early development (M0 foundations done). Current plan:
 k8smatic preflight root@203.0.113.7      # read-only readiness report
 k8smatic init -f stack.yaml              # install or update k3s (idempotent)
 k8smatic apply -f stack.yaml             # install or upgrade the stack's releases
+k8smatic status -f stack.yaml            # nodes, releases and their health
 ```
 
 See [`examples/stack.yaml`](examples/stack.yaml) for the stack file format.

@@ -30,6 +30,7 @@ internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit,
 internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
+internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
 internal/graph/      (M3) resource graph from watches
 web/                 jq79 + TS frontend (Vite+)
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
@@ -186,8 +187,9 @@ standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
 `sigs.k8s.io/yaml`; web: jq79, vite-plus, typescript. Approved direction, added when
 the code needs them: a WebAuthn library (`go-webauthn/webauthn`), elkjs.
 
-The Helm SDK makes the binary large (~115 MB unstripped); release builds should use
-`-ldflags "-s -w"`.
+The Helm SDK makes the binary large: 110 MB unstripped, 78 MB with
+`-ldflags "-s -w" -trimpath`, 25 MB gzipped (5 MB before Helm). Release builds strip
+symbols. Kubernetes API types register at init, so the linker cannot drop them.
 
 ## Boundaries
 

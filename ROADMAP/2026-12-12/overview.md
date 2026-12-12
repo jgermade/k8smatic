@@ -43,8 +43,10 @@ already exist; k8smatic should interoperate, not duplicate them.
 
 ## Milestones
 
-1. **M0 — Foundations:** repo scaffold, Go module, Vue app skeleton, CI, `STACK.md`.
-2. **M1 — CLI MVP:** `init` over SSH, `apply` of a stack YAML, `status`.
+1. **M0 — Foundations:** repo scaffold, Go module, web app skeleton, CI, `STACK.md`.
+   Done 2026-12-12.
+2. **M1 — CLI MVP:** `preflight`, `init` over SSH, `apply` of a stack YAML, `status`.
+   Done 2026-12-12, pending a run on a real VPS (see `RECORD/2026-12-12.m1-cli-mvp`).
 3. **M2 — Web foundation and auth:** embedded web UI (local mode), setup mode,
    owners/admins, email + OTP, passkeys. Login is required in every mode.
 4. **M3 — Live read-only graph and in-cluster mode:** graph built from the live cluster
@@ -59,14 +61,12 @@ gantt
     title k8smatic plan
     dateFormat YYYY-MM-DD
     section M0 Foundations
-    Scaffold, CI, STACK.md        :m0, 2026-12-14, 7d
+    Scaffold, CI, STACK.md        :done, m0, 2026-12-12, 1d
     section M1 CLI MVP
-    Preflight checks              :m1a, after m0, 7d
-    init over SSH (k3s)           :m1b, after m1a, 10d
-    apply stack YAML (Helm SDK)   :m1c, after m1b, 10d
-    status                        :m1d, after m1c, 5d
+    preflight, init, apply, status :done, m1, 2026-12-12, 1d
+    Validate on a real VPS        :active, m1v, 2026-12-14, 3d
     section M2 Web and auth
-    Embedded UI shell, local mode :m2a, after m1d, 5d
+    Embedded UI shell, local mode :m2a, 2026-12-14, 5d
     Setup mode + SMTP + OTP       :m2b, after m2a, 7d
     Passkeys, owners/admins       :m2c, after m2b, 7d
     section M3 Graph
@@ -83,6 +83,8 @@ gantt
 
 ## Risks
 
+- **Untested on real hosts** — M1 was verified against fakes, an in-process SSH
+  server and a kubelet-less k3s API server; a real VPS run is the first M2-period task.
 - **Scope creep** — the biggest risk. Mitigation: CLI MVP first, UI read-only before
   actions, no GitOps engine.
 - **Network bootstrap variance** (providers' firewalls, MTU, DNS) — keep preflight
