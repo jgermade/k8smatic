@@ -1,0 +1,78 @@
+/*
+ * k8smatic design tokens. One definition per token: light-dark() picks the
+ * value from the element's color-scheme, which follows the system unless
+ * [data-theme] forces one (the styleguide does, to show both).
+ *
+ * Color carries meaning, not decoration: one accent for actions and selection,
+ * and the status and diff colors only for state. Every text color here meets
+ * WCAG AA (4.5:1) on --surface and --bg in both schemes; src/styles/tokens.test.ts
+ * checks it. Keep values as #rrggbb so the test can read them.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces and lines */
+  --bg: light-dark(#f3f4f6, #12151b);
+  --surface: light-dark(#ffffff, #1a1e26);
+  --surface-sunken: light-dark(#f7f8fa, #15181f);
+  --line: light-dark(#dfe3ea, #2b313d);
+  --line-strong: light-dark(#c3cad6, #3d4553);
+
+  /* Text */
+  --fg: light-dark(#1a2030, #e3e7ef);
+  --fg-muted: light-dark(#596377, #9aa4b6);
+
+  /* The one accent: primary actions, links, focus, selection */
+  --accent: light-dark(#2563c9, #7aa7f5);
+  --accent-fg: light-dark(#ffffff, #0f1830);
+  --accent-soft: light-dark(#e7eefb, #1c2a44);
+
+  /* Health, the same four everywhere (badges, graph nodes, lists) */
+  --ok: light-dark(#187a45, #4fc387);
+  --ok-soft: light-dark(#e3f3ea, #15301f);
+  --warn: light-dark(#975a00, #e3a94c);
+  --warn-soft: light-dark(#fbf0dd, #33270f);
+  --bad: light-dark(#bd3329, #f2776c);
+  --bad-soft: light-dark(#fbe7e5, #3a1d1b);
+  --unknown: light-dark(#626b7c, #9aa2b2);
+  --unknown-soft: light-dark(#eceef2, #23272f);
+
+  /* Diff (M4): added = ok, removed = bad, changed has its own hue */
+  --change: light-dark(#6d44c4, #b49af0);
+  --change-soft: light-dark(#efe9fb, #2a2140);
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-base: 0.875rem; /* 14px: dense, like the tools it sits next to */
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --leading: 1.45;
+
+  /* Space: a 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Shape */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --shadow-overlay: 0 8px 24px light-dark(rgb(16 24 40 / 14%), rgb(0 0 0 / 45%));
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}

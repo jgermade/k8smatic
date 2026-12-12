@@ -110,6 +110,6 @@
   </form>
   <p class="muted" :if="isOwner">Owners manage users and settings. Admins operate the cluster.</p>
 
-  <p :if="notice" class="notice" role="status">{{ notice }}</p>
-  <p :if="error" class="error" role="alert">{{ error }}</p>
+  <p :if="notice" class="alert notice" role="status">{{ notice }}</p>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
 </section>

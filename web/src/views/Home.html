@@ -32,7 +32,7 @@
       {{ loading ? "Refreshing…" : "Refresh" }}
     </button>
   </div>
-  <p :if="error" class="error" role="alert">{{ error }}</p>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
   <p :elseif="report" class="muted">{{ report.server }} · Kubernetes {{ report.version }}</p>
   <p :else class="muted">Loading…</p>
 
@@ -42,7 +42,7 @@
       <span class="badge" :class="n.ready && !n.problems ? 'healthy' : 'unhealthy'"
         >{{ n.ready ? "ready" : "not ready" }}</span
       >
-      <strong>{{ n.name }}</strong>
+      <strong class="id">{{ n.name }}</strong>
       <span class="muted">{{ (n.roles ?? []).join(", ") }} · {{ n.version }}</span>
       <ul :if="n.problems" class="problems">
         <li :each="p in n.problems">{{ p }}</li>
@@ -55,8 +55,8 @@
   <ul class="list">
     <li :each="r in releases" :key="r.id">
       <span class="badge" :class="r.health">{{ r.health }}</span>
-      <strong>{{ r.id }}</strong>
-      <span class="muted">{{ r.chart }} {{ r.version }}</span>
+      <strong class="id">{{ r.id }}</strong>
+      <span class="muted id">{{ r.chart }} {{ r.version }}</span>
       <ul :if="r.problems" class="problems">
         <li :each="p in r.problems">{{ p }}</li>
       </ul>

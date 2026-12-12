@@ -9,8 +9,14 @@ export default defineConfig({
     // go:embed cannot reach outside its package, so the build lands there.
     outDir: "../internal/web/dist",
     emptyOutDir: true,
+    // Two pages: the app, and /styleguide/ (static, no API calls).
+    rolldownOptions: {
+      input: { app: "index.html", styleguide: "styleguide/index.html" },
+    },
   },
   test: {
     include: ["src/**/*.test.ts"],
+    // tokens.test.ts reads tokens.css?raw; Vitest empties CSS unless told.
+    css: { include: [/tokens\.css/] },
   },
 });

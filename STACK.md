@@ -56,6 +56,30 @@ examples/            example stack file, its JSON Schema copy and a local chart
   `overrides`), as Vite+ requires, so `jq79/vite` and Vite+ share one Vite. Keep the
   alias version in step with `vite-plus` when upgrading.
 
+## Design system
+
+The look is "instrument panel": neutral and dense, with color reserved for meaning.
+The reference is the `/styleguide/` page (`web/styleguide/`, `web/src/Styleguide.html`),
+built into the binary as a static page with no API calls; `make e2e` loads it.
+
+- Tokens live in `web/src/styles/tokens.css` (one `light-dark()` value per token);
+  shared element and class styles in `web/src/styles/base.css`. Components use the
+  tokens and add only their own rules in `<style>`; no hard-coded colors elsewhere.
+- One accent (`--accent`) for actions, links, focus and selection. `--ok`, `--warn`,
+  `--bad`, `--unknown` only for health; `--change` (plus ok/bad) only for diffs.
+- State is never shown by color alone: badges add a shape and a word, graph nodes a
+  stripe and a kind label, edges a line style.
+- Every text/background pair the styles use meets WCAG AA (4.5:1) in light and dark;
+  `web/src/styles/tokens.test.ts` checks it. Add new pairs there.
+- Kubernetes identifiers (names, namespaces, versions, charts) use `.id`
+  (monospace); numbers in tables use `.num` (tabular).
+- 14px base text, 4px spacing grid (`--space-*`), radii `--radius-sm/-/-lg`, no
+  shadows except overlays.
+- Graph vocabulary (M3): `.g-node` (+ health class, `.selected`), `.g-group.namespace`
+  (dashed) and `.g-group.release` (tinted), `.g-edge.owns` (solid) and
+  `.g-edge.routes` (dashed).
+- No inline `style` attributes (blocked by the CSP); bind classes instead.
+
 ## Stack file
 
 Own versioned schema (`apiVersion: k8smatic/v1`, `kind: Stack`) covering cluster

@@ -1,0 +1,516 @@
+<script :setup lang="ts">
+  // The living reference for k8smatic's look: every token and shared class from
+  // src/styles, shown as the app uses them. Static: no API calls, no data.
+
+  const groups = [
+    {
+      name: "Surfaces and lines",
+      tokens: ["bg", "surface", "surface-sunken", "line", "line-strong"],
+    },
+    { name: "Text", tokens: ["fg", "fg-muted"] },
+    { name: "Accent", tokens: ["accent", "accent-fg", "accent-soft"] },
+    {
+      name: "Health",
+      tokens: ["ok", "ok-soft", "warn", "warn-soft", "bad", "bad-soft", "unknown", "unknown-soft"],
+    },
+    { name: "Diff", tokens: ["change", "change-soft"] },
+  ];
+  const sizes = [
+    ["xl", "Cluster overview"],
+    ["lg", "Releases"],
+    ["md", "Nodes"],
+    ["base", "Body text and controls, 14px: dense, like the tools it sits next to."],
+    ["sm", "Labels and secondary text"],
+    ["xs", "Badges and graph captions"],
+  ];
+  const spaces = [1, 2, 3, 4, 5, 6, 7];
+  const healths = ["healthy", "progressing", "unhealthy", "missing", "unknown"];
+
+  // Graph sample: positions are hand-placed here; in M3 they come from ELK.
+  const W = 150;
+  const H = 42;
+  const nodes = [
+    { id: "ing", kind: "Ingress", name: "shop", x: 40, y: 80, status: "healthy" },
+    { id: "svc", kind: "Service", name: "shop", x: 230, y: 80, status: "healthy" },
+    { id: "dep", kind: "Deployment", name: "shop", x: 40, y: 190, status: "progressing" },
+    { id: "rs", kind: "ReplicaSet", name: "shop-7d9f", x: 230, y: 190, status: "progressing" },
+    { id: "p1", kind: "Pod", name: "shop-7d9f-x2k", x: 450, y: 60, status: "healthy" },
+    { id: "p2", kind: "Pod", name: "shop-7d9f-q8m", x: 450, y: 135, status: "healthy selected" },
+    { id: "p3", kind: "Pod", name: "shop-7d9f-b4n", x: 450, y: 210, status: "unhealthy" },
+  ];
+  const edges = [
+    ["ing", "svc", "routes"],
+    ["svc", "p1", "routes"],
+    ["svc", "p2", "routes"],
+    ["svc", "p3", "routes"],
+    ["dep", "rs", "owns"],
+    ["rs", "p1", "owns"],
+    ["rs", "p2", "owns"],
+    ["rs", "p3", "owns"],
+  ];
+  const at = (id: string) => nodes.find((n) => n.id === id)!;
+  const path = (from: string, to: string) => {
+    const a = at(from);
+    const b = at(to);
+    const x1 = a.x + W;
+    const y1 = a.y + H / 2;
+    const x2 = b.x;
+    const y2 = b.y + H / 2;
+    const mx = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  };
+
+  let theme = "system";
+  let values: Record<string, string> = {};
+
+  const hex = (rgb: string) => {
+    const m = rgb.match(/\d+(\.\d+)?/g);
+    if (!m || m.length < 3) return rgb;
+    const h = m
+      .slice(0, 3)
+      .map((v) => Math.round(Number(v)).toString(16).padStart(2, "0"))
+      .join("");
+    return `#${h}`;
+  };
+
+  // Reads the resolved colors off the swatches, so the page shows what the
+  // browser actually paints in the current scheme.
+  const measure = () => {
+    const next: Record<string, string> = {};
+    for (const el of $$self(".swatch")) {
+      next[(el as HTMLElement).dataset.token!] = hex(getComputedStyle(el).backgroundColor);
+    }
+    values = next;
+  };
+
+  const setTheme = async (t: string) => {
+    theme = t;
+    if (t === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    await $tick();
+    measure();
+  };
+
+  await $mounted();
+  measure();
+</script>
+
+<header class="top">
+  <span class="brand">k8smatic</span>
+  <span class="muted">styleguide</span>
+  <span class="who">
+    <span class="muted">Theme</span>
+    <button class="tab" :class.active="theme === 'system'" @click="setTheme('system')">
+      System
+    </button>
+    <button class="tab" :class.active="theme === 'light'" @click="setTheme('light')">Light</button>
+    <button class="tab" :class.active="theme === 'dark'" @click="setTheme('dark')">Dark</button>
+  </span>
+</header>
+
+<div class="content sg">
+  <h1>Styleguide</h1>
+  <nav class="toc">
+    <a href="#principles">Principles</a>
+    <a href="#color">Color</a>
+    <a href="#type">Type</a>
+    <a href="#space">Space</a>
+    <a href="#controls">Controls</a>
+    <a href="#status">Status</a>
+    <a href="#data">Lists and tables</a>
+    <a href="#graph">Graph</a>
+  </nav>
+
+  <section id="principles" class="card">
+    <h2>Principles</h2>
+    <ul>
+      <li>
+        <strong>Color means state.</strong> Surfaces are neutral; one accent marks actions and
+        selection; green, amber, red and grey are reserved for health, so a red thing is always a
+        problem.
+      </li>
+      <li>
+        <strong>Never color alone.</strong> Every state also has a shape and a word (badges, node
+        stripes, edge styles).
+      </li>
+      <li>
+        <strong>Dense and calm.</strong> 14px text, a 4px grid, thin lines, no shadows except
+        overlays. An instrument panel, not a landing page.
+      </li>
+      <li>
+        <strong>Identifiers are monospace.</strong> Resource names, namespaces, versions and charts
+        look like what you would type in <code>kubectl</code>.
+      </li>
+      <li>
+        <strong>Light and dark from the same tokens.</strong> Every text color meets WCAG AA in
+        both; a unit test checks it.
+      </li>
+      <li>
+        <strong>Strict CSP.</strong> No inline styles or scripts anywhere; styles come from
+        <code>src/styles</code> and component <code>&lt;style&gt;</code> blocks.
+      </li>
+    </ul>
+  </section>
+
+  <section id="color" class="card">
+    <h2>Color</h2>
+    <div :each="g in groups" :key="g.name">
+      <h3>{{ g.name }}</h3>
+      <div class="swatches">
+        <figure :each="t in g.tokens" :key="t">
+          <div class="swatch" :class="'sw-' + t" :data-token="t"></div>
+          <figcaption>
+            <code>--{{ t }}</code>
+            <span class="muted id">{{ values[t] ?? "" }}</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="type" class="card">
+    <h2>Type</h2>
+    <div :each="s in sizes" :key="s[0]" class="type-row">
+      <code class="muted">--text-{{ s[0] }}</code>
+      <span :class="'t-' + s[0]">{{ s[1] }}</span>
+    </div>
+    <h3>Identifiers</h3>
+    <p>
+      Release <span class="id">cert-manager/cert-manager</span>, chart
+      <span class="id">cert-manager 1.19.2</span>, node <span class="id">vps-fra1</span>, counts
+      <span class="num">1,024</span> in tabular figures.
+    </p>
+  </section>
+
+  <section id="space" class="card">
+    <h2>Space and shape</h2>
+    <div :each="n in spaces" :key="n" class="space-row">
+      <code class="muted">--space-{{ n }}</code>
+      <span class="bar" :class="'sp-' + n"></span>
+    </div>
+    <h3>Radius</h3>
+    <div class="row">
+      <span class="shape r-sm">--radius-sm</span>
+      <span class="shape r">--radius</span>
+      <span class="shape r-lg">--radius-lg</span>
+    </div>
+  </section>
+
+  <section id="controls" class="card">
+    <h2>Controls</h2>
+    <h3>Buttons</h3>
+    <div class="row wrap">
+      <button>Primary</button>
+      <button class="secondary">Secondary</button>
+      <button class="link">Link</button>
+      <button class="danger">Delete release</button>
+      <button class="link danger">Remove</button>
+      <button disabled>Disabled</button>
+    </div>
+    <p class="muted">
+      One primary action per view. Destructive actions are red and ask for confirmation.
+    </p>
+    <h3>Fields</h3>
+    <form class="sg-form" @submit.prevent="">
+      <label>Email <input type="email" placeholder="ops@example.com" /></label>
+      <label
+        >Namespace
+        <select>
+          <option>default</option>
+          <option>kube-system</option>
+        </select>
+      </label>
+      <label>Invalid <input aria-invalid="true" value="not-an-email" /></label>
+      <fieldset>
+        <legend>Group</legend>
+        <div class="row">
+          <label class="grow">Host <input placeholder="smtp.example.com" /></label>
+          <label>Port <input type="number" value="587" /></label>
+        </div>
+      </fieldset>
+    </form>
+    <h3>Messages</h3>
+    <p class="alert error" role="note">Cluster request failed: the API server did not answer.</p>
+    <p class="alert notice" role="note">Invitation sent to admin@example.com.</p>
+  </section>
+
+  <section id="status" class="card">
+    <h2>Status</h2>
+    <div class="row wrap">
+      <span :each="h in healths" :key="h" class="badge" :class="h">{{ h }}</span>
+    </div>
+    <p class="muted">
+      Shapes: dot = healthy, half = progressing, triangle = unhealthy or missing, ring = unknown.
+    </p>
+  </section>
+
+  <section id="data" class="card">
+    <h2>Lists and tables</h2>
+    <ul class="list">
+      <li>
+        <span class="badge healthy">healthy</span><strong class="id">traefik/traefik</strong>
+        <span class="muted id">traefik 39.0.0</span>
+      </li>
+      <li>
+        <span class="badge unhealthy">unhealthy</span><strong class="id">shop/web</strong>
+        <span class="muted id">web 1.4.2</span>
+        <ul class="problems">
+          <li>Deployment/web: 1 of 3 replicas available</li>
+        </ul>
+      </li>
+    </ul>
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Namespace</th>
+          <th>Ready</th>
+          <th>Age</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="id">shop-7d9f-x2k</td>
+          <td class="id">shop</td>
+          <td class="num">1/1</td>
+          <td class="num">3d</td>
+        </tr>
+        <tr>
+          <td class="id">shop-7d9f-b4n</td>
+          <td class="id">shop</td>
+          <td class="num">0/1</td>
+          <td class="num">4m</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="graph" class="card">
+    <h2>Graph</h2>
+    <p class="muted">
+      The vocabulary of the M3 resource graph. Nodes carry a kind, a monospace name and a status
+      stripe; containers group them by namespace (dashed) and Helm release (tinted); ownership edges
+      are solid, traffic edges dashed; the selected node has the accent ring.
+    </p>
+    <svg class="graph" viewBox="0 0 640 290" role="img" aria-label="Sample resource graph">
+      <g class="g-group namespace">
+        <rect x="10" y="10" width="620" height="270" rx="10" />
+        <text x="22" y="28">namespace shop</text>
+      </g>
+      <g class="g-group release">
+        <rect x="26" y="40" width="588" height="228" rx="8" />
+        <text x="38" y="58">release shop/web</text>
+      </g>
+      <path
+        :each="e in edges"
+        :key="e[0] + e[1]"
+        class="g-edge"
+        :class="e[2]"
+        :d="path(e[0], e[1])"
+      />
+      <g
+        :each="n in nodes"
+        :key="n.id"
+        class="g-node"
+        :class="n.status"
+        :transform="`translate(${n.x},${n.y})`"
+      >
+        <rect class="box" :width="W" :height="H" rx="6" />
+        <rect class="stripe" width="4" :height="H" rx="2" />
+        <text class="kind" x="14" y="16">{{ n.kind }}</text>
+        <text class="name" x="14" y="32">{{ n.name }}</text>
+      </g>
+    </svg>
+  </section>
+</div>
+
+<style>
+  .sg .toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+    font-size: var(--text-sm);
+  }
+  .sg section {
+    margin-bottom: var(--space-5);
+    scroll-margin-top: var(--space-4);
+  }
+  .sg ul:not(.list):not(.problems) {
+    padding-left: var(--space-5);
+    margin: 0;
+  }
+  .sg ul:not(.list) > li + li {
+    margin-top: var(--space-2);
+  }
+  .row.wrap {
+    flex-wrap: wrap;
+  }
+  .row.wrap + p {
+    margin-top: var(--space-2);
+  }
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--space-3);
+  }
+  .swatches figure {
+    margin: 0;
+  }
+  .swatches figcaption {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--text-xs);
+    margin-top: var(--space-1);
+  }
+  .swatch {
+    height: 44px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+  }
+  .sw-bg {
+    background: var(--bg);
+  }
+  .sw-surface {
+    background: var(--surface);
+  }
+  .sw-surface-sunken {
+    background: var(--surface-sunken);
+  }
+  .sw-line {
+    background: var(--line);
+  }
+  .sw-line-strong {
+    background: var(--line-strong);
+  }
+  .sw-fg {
+    background: var(--fg);
+  }
+  .sw-fg-muted {
+    background: var(--fg-muted);
+  }
+  .sw-accent {
+    background: var(--accent);
+  }
+  .sw-accent-fg {
+    background: var(--accent-fg);
+  }
+  .sw-accent-soft {
+    background: var(--accent-soft);
+  }
+  .sw-ok {
+    background: var(--ok);
+  }
+  .sw-ok-soft {
+    background: var(--ok-soft);
+  }
+  .sw-warn {
+    background: var(--warn);
+  }
+  .sw-warn-soft {
+    background: var(--warn-soft);
+  }
+  .sw-bad {
+    background: var(--bad);
+  }
+  .sw-bad-soft {
+    background: var(--bad-soft);
+  }
+  .sw-unknown {
+    background: var(--unknown);
+  }
+  .sw-unknown-soft {
+    background: var(--unknown-soft);
+  }
+  .sw-change {
+    background: var(--change);
+  }
+  .sw-change-soft {
+    background: var(--change-soft);
+  }
+  .type-row,
+  .space-row {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+  }
+  .space-row {
+    align-items: center;
+  }
+  .t-xl {
+    font-size: var(--text-xl);
+    font-weight: 600;
+  }
+  .t-lg {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+  .t-md {
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .t-base {
+    font-size: var(--text-base);
+  }
+  .t-sm {
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .t-xs {
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+  }
+  .bar {
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .sp-1 {
+    width: var(--space-1);
+  }
+  .sp-2 {
+    width: var(--space-2);
+  }
+  .sp-3 {
+    width: var(--space-3);
+  }
+  .sp-4 {
+    width: var(--space-4);
+  }
+  .sp-5 {
+    width: var(--space-5);
+  }
+  .sp-6 {
+    width: var(--space-6);
+  }
+  .sp-7 {
+    width: var(--space-7);
+  }
+  .shape {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-sunken);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+  .r-sm {
+    border-radius: var(--radius-sm);
+  }
+  .r {
+    border-radius: var(--radius);
+  }
+  .r-lg {
+    border-radius: var(--radius-lg);
+  }
+  .sg-form {
+    max-width: 420px;
+  }
+  .graph {
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    display: block;
+  }
+</style>
