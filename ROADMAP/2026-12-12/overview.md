@@ -45,9 +45,10 @@ already exist; k8smatic should interoperate, not duplicate them.
 
 1. **M0 — Foundations:** repo scaffold, Go module, Vue app skeleton, CI, `STACK.md`.
 2. **M1 — CLI MVP:** `init` over SSH, `apply` of a stack YAML, `status`.
-3. **M2 — Live read-only graph:** web UI embedded in the binary (local mode), graph
-   built from the live cluster via watches.
-4. **M3 — Auth and in-cluster mode:** setup mode, owner/admin, email + OTP, passkeys.
+3. **M2 — Web foundation and auth:** embedded web UI (local mode), setup mode,
+   owners/admins, email + OTP, passkeys. Login is required in every mode.
+4. **M3 — Live read-only graph and in-cluster mode:** graph built from the live cluster
+   via watches; deployment behind Traefik + cert-manager.
 5. **M4 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
 6. **M5 — 0.1 release:** docs, packaging, install script.
 
@@ -64,16 +65,17 @@ gantt
     init over SSH (k3s)           :m1b, after m1a, 10d
     apply stack YAML (Helm SDK)   :m1c, after m1b, 10d
     status                        :m1d, after m1c, 5d
-    section M2 Read-only graph
-    Graph builder + watch API     :m2a, after m1d, 10d
-    jq79 SVG graph + ELK          :m2b, after m2a, 10d
-    Grouping, collapse, panel     :m2c, after m2b, 10d
-    section M3 Auth
-    Setup mode + SMTP + OTP       :m3a, after m2c, 7d
-    Passkeys, owner/admin         :m3b, after m3a, 7d
-    In-cluster deployment         :m3c, after m3b, 5d
+    section M2 Web and auth
+    Embedded UI shell, local mode :m2a, after m1d, 5d
+    Setup mode + SMTP + OTP       :m2b, after m2a, 7d
+    Passkeys, owners/admins       :m2c, after m2b, 7d
+    section M3 Graph
+    Graph builder + watch API     :m3a, after m2c, 10d
+    jq79 SVG graph + ELK          :m3b, after m3a, 10d
+    Grouping, collapse, panel     :m3c, after m3b, 10d
+    In-cluster deployment         :m3d, after m3c, 5d
     section M4 Actions
-    diff / upgrade / rollback     :m4a, after m3c, 10d
+    diff / upgrade / rollback     :m4a, after m3d, 10d
     Visual diff in graph          :m4b, after m4a, 10d
     section M5 Release
     Docs, packaging               :m5, after m4b, 7d
@@ -87,11 +89,10 @@ gantt
   checks explicit and report-only before changing anything.
 - **Graph clutter** on real clusters — grouping and collapsing are part of M2, not a
   later polish task.
-- **Security of the web UI** — it holds cluster-admin power; auth (M3) ships before
-  actions (M4), and local mode binds to localhost only.
+- **Security of the web UI** — it holds cluster-admin power; auth (M2) ships before
+  any UI is usable, in every mode, and local mode binds to localhost only.
 
 ## Open questions
 
 - k3s only, or k0s too, in M1?
-- Does local mode also require login, or is localhost binding enough?
-- Admin permissions: all-or-nothing, or scoped by namespace later?
+- Admin permission model (proposal in `STACK.md`: impersonation + RBAC).

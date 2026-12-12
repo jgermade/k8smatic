@@ -20,27 +20,29 @@
 Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with
 `init` + `apply` only.
 
-## M2 — Live read-only graph (local mode)
+## M2 — Web foundation and auth
+
+- `k8smatic ui` (local mode, localhost only) serving the embedded jq79 app.
+- Setup mode: one-time token printed to the terminal; web form for owner email + SMTP;
+  one OTP confirms both; nothing persisted before confirmation.
+- Roles: one or more owners (never zero), admins invited by owners. Admins cannot
+  change owners. The last owner cannot be demoted or removed.
+- Passkey registration and login; email + OTP for invitation and recovery.
+- Storage in a `0600` local file (local mode) or Kubernetes Secret (in-cluster).
+- Cluster requests via Kubernetes impersonation (proposed); app-level audit log.
+- E2E tests against Mailpit (binary) reading OTPs through its API.
+
+## M3 — Live read-only graph and in-cluster mode
 
 - Backend builds the resource graph from watches (ownerReferences, Service selectors,
   Ingress/HTTPRoute backends) and streams updates to the browser.
 - jq79 SVG view with elkjs layout, nodes colored by status, pan/zoom.
 - Grouping by namespace / Helm release, collapsible; replica collapsing ("api ×3").
 - Side panel with logs, events and Helm values (read-only).
-- `k8smatic ui` binds to localhost only.
+- In-cluster deployment behind Traefik + cert-manager, part of the base stack.
 
 Exit criterion: the author's own cluster is legible in the graph without manual
 configuration.
-
-## M3 — Auth and in-cluster mode
-
-- Setup mode: one-time token printed to the terminal; web form for owner email + SMTP;
-  one OTP confirms both; nothing persisted before confirmation.
-- Owner/admin roles; owner invites admins by email.
-- Passkey registration and login; email + OTP for invitation and recovery.
-- Storage in a Kubernetes Secret (in-cluster) or `0600` file (local).
-- In-cluster deployment behind Traefik + cert-manager, part of the base stack.
-- E2E tests against Mailpit (binary) reading OTPs through its API.
 
 ## M4 — Actions
 
@@ -63,9 +65,9 @@ gantt
     section M1
     CLI MVP                       :m1, after m0, 32d
     section M2
-    Live read-only graph          :m2, after m1, 30d
+    Web foundation and auth       :m2, after m1, 19d
     section M3
-    Auth and in-cluster mode      :m3, after m2, 19d
+    Graph and in-cluster mode     :m3, after m2, 35d
     section M4
     Actions and visual diff       :m4, after m3, 20d
     section M5

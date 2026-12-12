@@ -44,19 +44,27 @@ releases in one file. The `releases` section mirrors Helmfile's shape
 
 ## Web access and auth
 
-Two modes from the same binary:
+Two modes from the same binary, **both require login** and share the same setup and
+auth flow:
 
 - **Local** (`k8smatic ui`): binds to `127.0.0.1` only, uses the local kubeconfig.
+  Passkeys work on `http://localhost` (secure context). SMTP in development: Mailpit.
 - **In-cluster**: served behind Traefik with cert-manager TLS; passkeys need HTTPS and a
   stable domain (the WebAuthn RP ID).
 
 Roles:
 
-- **owner** — exactly one. Manages admins, SMTP and instance settings; also has every
-  admin permission.
-- **admin** — operates the cluster through the UI. Invited by the owner by email.
+- **owner** — one or more; **there is always at least one**. Manages users (owners and
+  admins), SMTP and instance settings; also has every admin permission.
+- **admin** — operates the cluster through the UI. Invited by an owner by email.
 
-Setup mode (no owner configured):
+Role rules (enforced in the backend, covered by tests):
+
+- An admin can never change an owner's role, permissions or credentials.
+- The last remaining owner cannot be demoted, removed or delete itself.
+- Admin permission model: see "Admin permissions (proposed)" below.
+
+Setup mode (no owner exists):
 
 1. The binary starts in setup mode and prints a one-time **setup token** to the
    terminal (stdout / pod logs). Only setup endpoints are exposed.
@@ -75,7 +83,18 @@ Security invariants:
 - OTPs: short-lived, stored hashed, attempt-limited.
 - Users, credentials and SMTP settings are stored in a Kubernetes Secret in the
   k8smatic namespace (in-cluster) or a `0600` local file (local mode). No external DB.
-- No mutating cluster action ships in the in-cluster mode before auth is in place.
+- No web UI ships, in either mode, without auth in place.
+
+### Admin permissions (proposed, pending confirmation)
+
+- Only owners manage users and instance settings; admins operate the cluster.
+- The backend never acts with its own identity on behalf of users: every cluster
+  request uses Kubernetes **impersonation** (`k8smatic:<email>`, groups
+  `k8smatic:owners` / `k8smatic:admins`). Permissions are plain RBAC bindings, and the
+  Kubernetes audit log shows the real user.
+- Initially both groups are bound to full cluster access; namespace scoping later is
+  just RoleBindings, with no custom permission engine.
+- Every mutating action is recorded in an app-level audit log (who, what, when).
 
 ## Local development
 
