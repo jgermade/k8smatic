@@ -25,6 +25,8 @@ type Options struct {
 	// Host is how this machine reaches the server: it goes into the API
 	// certificate (tls-san) and the kubeconfig server URL.
 	Host string
+	// TLSSANs are extra names for the API server certificate.
+	TLSSANs []string
 	// K3sVersion is a pinned version; default k3s.DefaultVersion.
 	K3sVersion string
 	// UpstreamDNS replaces the host's resolv.conf for CoreDNS. Required when
@@ -249,7 +251,7 @@ func plan(h host, facts preflight.Facts, st state, opts Options, artifact k3s.Ar
 
 	steps = append(steps, firewallSteps(h, facts)...)
 
-	cfg := k3s.Config{TLSSANs: []string{opts.Host}}
+	cfg := k3s.Config{TLSSANs: append([]string{opts.Host}, opts.TLSSANs...)}
 	if len(opts.UpstreamDNS) > 0 {
 		cfg.ResolvConf = k3s.ResolvConfPath
 		resolv := k3s.ResolvConf(opts.UpstreamDNS)

@@ -28,10 +28,12 @@ internal/preflight/  read-only host probe (probe.sh) and pure evaluation rules
 internal/web/        HTTP handler + embedded UI (dist/ is build output)
 internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit, kubeconfig
 internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness
-internal/stack/      (M1) stack file schema, validation, apply (Helm SDK)
+internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
+internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
 internal/graph/      (M3) resource graph from watches
 web/                 jq79 + TS frontend (Vite+)
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
+examples/            example stack file, its JSON Schema copy and a local chart
 ```
 
 - `internal/web/dist/` holds only `.gitkeep` in git (copied from `web/public/`); the
@@ -53,9 +55,39 @@ scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s rel
 
 ## Stack file
 
-Own versioned schema (`apiVersion: k8smatic/v1`) covering cluster settings and
-releases in one file. The `releases` section mirrors Helmfile's shape
-(`name`, `namespace`, `chart`, `version`, `values`) so conversion stays trivial.
+Own versioned schema (`apiVersion: k8smatic/v1`, `kind: Stack`) covering cluster
+settings (`cluster`, used by `init -f`) and releases (used by `apply`) in one file.
+The `releases` section mirrors Helmfile's shape (`name`, `namespace`, `chart`,
+`version`, `values`, `set`); `values` (inline) and `valuesFiles` (paths) are separate.
+Example: `examples/stack.yaml`. JSON Schema: `internal/stack/schema.json` (copied to
+`examples/`; tests keep both in step with the Go structs).
+
+Rules (decided 2026-12-12):
+
+1. Exact chart versions only (no ranges, `latest` or partial versions); local charts
+   too, and the loaded chart must report exactly that version.
+2. Strict parsing: unknown fields are errors; all problems are reported at once.
+3. No secrets in the file and no templating: `set` reads from `env` or `file`
+   (trailing newline trimmed). All values are resolved before anything changes.
+4. Install order is file order, adjusted by `needs: [namespace/name]`; cycles and
+   unknown needs are errors.
+5. Plain manifests go in local charts (see `examples/charts/issuers`).
+6. apply never deletes: releases of the stack missing from the file are reported as
+   orphaned; `--prune` uninstalls them.
+7. Per-release defaults: `createNamespace: true`, `wait: true`, `timeout: 5m`.
+8. `init -f` and `apply -f` share the file; command-line flags win.
+
+Apply internals:
+
+- Releases carry the labels `k8smatic.dev/stack=<name>` and `k8smatic.dev/digest`
+  (sha256 of chart files + computed values, 40 hex). An unchanged digest means no new
+  revision.
+- A release that exists without this stack's label is refused unless `adopt: true`.
+- A release whose revisions all failed is reinstalled (`Replace`), not upgraded.
+- Classic repositories are used by URL (no `helm repo add`); OCI uses the
+  `helm registry login` credentials. Charts are cached under the user cache dir.
+- YAML is parsed as YAML 1.1 (sigs.k8s.io/yaml): unquoted `y`, `n`, `no`, `on`... are
+  booleans. Quote such strings.
 
 ## Cluster bootstrap
 
@@ -149,13 +181,21 @@ CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web` and `build`.
 ## Dependencies
 
 Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
-standard library and `golang.org/x/crypto` (ssh, agent, knownhosts); web: jq79,
-vite-plus, typescript. Approved direction, added when the code needs them: Helm SDK,
-client-go, a WebAuthn library (`go-webauthn/webauthn`), elkjs.
+standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
+(`helm.sh/helm/v4`, which brings client-go and the Kubernetes libraries), and
+`sigs.k8s.io/yaml`; web: jq79, vite-plus, typescript. Approved direction, added when
+the code needs them: a WebAuthn library (`go-webauthn/webauthn`), elkjs.
+
+The Helm SDK makes the binary large (~115 MB unstripped); release builds should use
+`-ldflags "-s -w"`.
 
 ## Boundaries
 
 - Never run bootstrap commands against real hosts from tests; use fakes or local VMs.
+- apply is tested with the real Helm actions on in-memory storage and a fake kube
+  client (`internal/apply`); charts come from test directories or an `httptest`
+  repository. For manual checks without a full node, `k3s server --disable-agent`
+  gives a real API server (pods never start, so use `wait: false`).
   SSH code is tested against an in-process SSH server (`internal/remote`).
 - SSH host keys are always verified against known_hosts; unknown or changed keys are
   refused, never accepted automatically.

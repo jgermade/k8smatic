@@ -9,13 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/jgermade/k8smatic/internal/bootstrap"
 	"github.com/jgermade/k8smatic/internal/k3s"
 	"github.com/jgermade/k8smatic/internal/preflight"
 	"github.com/jgermade/k8smatic/internal/remote"
+	"github.com/jgermade/k8smatic/internal/stack"
 )
 
 // stdin is read for confirmations; replaced in tests.
@@ -30,7 +30,7 @@ var configDir = func() (string, error) {
 	return filepath.Join(dir, "k8smatic"), nil
 }
 
-var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var nameRE = stack.NameRE
 
 // clusterName derives a default cluster name from the host.
 func clusterName(host string) string {
@@ -59,8 +59,9 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	version := fs.String("k3s-version", k3s.DefaultVersion, "k3s version to install (pinned: "+strings.Join(k3s.Versions(), ", ")+")")
 	upstreamDNS := fs.String("upstream-dns", "", "comma-separated DNS servers for CoreDNS, when the host uses a local resolver")
 	yes := fs.Bool("yes", false, "apply firewall changes without asking")
+	file := fs.String("f", "", "stack file: read the target, name and k3s settings from its cluster section")
 	fs.Usage = func() {
-		fmt.Fprint(stderr, "Usage: k8smatic init [flags] [user@]host[:port]\n\n"+
+		fmt.Fprint(stderr, "Usage: k8smatic init [flags] [user@]host[:port]\n       k8smatic init -f stack.yaml [flags]\n\n"+
 			"Installs or updates k3s on a host over SSH. Idempotent: re-running it changes\n"+
 			"only what differs. Runs preflight first and asks before firewall changes.\n"+
 			"The kubeconfig is saved under the k8smatic config directory, never in ~/.kube.\n\nFlags:\n")
@@ -72,13 +73,42 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if fs.NArg() != 1 {
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+
+	target := ""
+	var sans []string
+	if *file != "" {
+		st, err := stack.Load(*file)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		if st.Cluster == nil {
+			fmt.Fprintf(stderr, "error: %s has no cluster section\n", *file)
+			return 1
+		}
+		target, sans = st.Cluster.Host, st.Cluster.TLSSANs
+		if !set["name"] {
+			*name = st.Metadata.Name
+		}
+		if !set["k3s-version"] && st.Cluster.K3sVersion != "" {
+			*version = st.Cluster.K3sVersion
+		}
+		if !set["upstream-dns"] && len(st.Cluster.UpstreamDNS) > 0 {
+			*upstreamDNS = strings.Join(st.Cluster.UpstreamDNS, ",")
+		}
+	}
+	switch {
+	case fs.NArg() == 1:
+		target = fs.Arg(0) // the command line wins over the stack file
+	case fs.NArg() > 1 || target == "":
 		fs.Usage()
 		return 2
 	}
-	cfg, err := remote.ParseTarget(fs.Arg(0))
+	cfg, err := remote.ParseTarget(target)
 	if err != nil {
-		fmt.Fprintf(stderr, "invalid target %q: %v\n", fs.Arg(0), err)
+		fmt.Fprintf(stderr, "invalid target %q: %v\n", target, err)
 		return 2
 	}
 	cfg.IdentityFiles = identities
@@ -118,6 +148,7 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	in := bufio.NewReader(stdin)
 	res, err := bootstrap.Init(ctx, conn, bootstrap.Options{
 		Host:        cfg.Host,
+		TLSSANs:     sans,
 		K3sVersion:  *version,
 		UpstreamDNS: dns,
 		Out:         stdout,

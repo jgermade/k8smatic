@@ -16,6 +16,7 @@
   a real VPS).
 - `k8smatic apply -f stack.yaml`: install/upgrade the declared charts with pinned
   versions using the Helm SDK. Idempotent. Own schema (`k8smatic/v1`).
+  **Done 2026-12-12** (Helm 4 SDK; also `init -f`).
 - `k8smatic status`: nodes, releases and their health.
 
 Exit criterion: an empty VPS reaches "k3s + Traefik + cert-manager running" with

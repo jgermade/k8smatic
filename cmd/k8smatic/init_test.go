@@ -20,14 +20,16 @@ const k3sKubeconfig = "apiVersion: v1\nclusters:\n- cluster:\n    certificate-au
 type initHost struct {
 	facts    string
 	commands []string
+	inputs   []string
 }
 
 func (h *initHost) Run(ctx context.Context, cmd string) (remote.Result, error) {
 	return h.RunInput(ctx, cmd, nil)
 }
 
-func (h *initHost) RunInput(_ context.Context, cmd string, _ []byte) (remote.Result, error) {
+func (h *initHost) RunInput(_ context.Context, cmd string, input []byte) (remote.Result, error) {
 	h.commands = append(h.commands, cmd)
+	h.inputs = append(h.inputs, string(input))
 	switch {
 	case cmd == "sh -s":
 		return remote.Result{Stdout: h.facts}, nil
@@ -42,12 +44,14 @@ func (h *initHost) RunInput(_ context.Context, cmd string, _ []byte) (remote.Res
 }
 func (h *initHost) Close() error { return nil }
 
+var lastDial remote.SSHConfig
+
 func setupInit(t *testing.T, facts, input string) (*initHost, string) {
 	t.Helper()
 	h := &initHost{facts: facts}
 	origDial, origStdin, origDir := dial, stdin, configDir
 	dir := t.TempDir()
-	dial = func(context.Context, remote.SSHConfig) (runner, error) { return h, nil }
+	dial = func(_ context.Context, cfg remote.SSHConfig) (runner, error) { lastDial = cfg; return h, nil }
 	stdin = strings.NewReader(input)
 	configDir = func() (string, error) { return dir, nil }
 	t.Cleanup(func() { dial, stdin, configDir = origDial, origStdin, origDir })
@@ -141,5 +145,47 @@ func TestClusterName(t *testing.T) {
 		if got := clusterName(in); got != want {
 			t.Errorf("clusterName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestInitCommandFromStackFile(t *testing.T) {
+	h, dir := setupInit(t, readyHost, "")
+	stackFile := filepath.Join(t.TempDir(), "stack.yaml")
+	os.WriteFile(stackFile, []byte("apiVersion: k8smatic/v1\nkind: Stack\nmetadata: {name: home}\n"+
+		"cluster:\n  host: admin@203.0.113.7:2222\n  tlsSANs: [k8s.example.com]\n  upstreamDNS: [9.9.9.9]\n"), 0o600)
+
+	code, out, errOut := initCmd("-f", stackFile)
+	if code != 0 {
+		t.Fatalf("code = %d\n%s\n%s", code, out, errOut)
+	}
+	if lastDial.User != "admin" || lastDial.Host != "203.0.113.7" || lastDial.Port != 2222 {
+		t.Errorf("dialed %+v", lastDial)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "home", "kubeconfig")); err != nil {
+		t.Errorf("kubeconfig not saved under the stack name: %v", err)
+	}
+	inputs := strings.Join(h.inputs, "\n")
+	if !strings.Contains(inputs, `- "203.0.113.7"`) || !strings.Contains(inputs, `- "k8s.example.com"`) {
+		t.Errorf("tls-san missing from config.yaml:\n%s", inputs)
+	}
+	if !strings.Contains(inputs, "nameserver 9.9.9.9") {
+		t.Errorf("upstream DNS not applied:\n%s", inputs)
+	}
+
+	// Flags and the positional target win over the file.
+	if code, _, errOut := initCmd("-f", stackFile, "--name", "other", "198.51.100.9"); code != 0 {
+		t.Fatalf("override: %d %s", code, errOut)
+	}
+	if lastDial.Host != "198.51.100.9" {
+		t.Errorf("positional target must win, dialed %+v", lastDial)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other", "kubeconfig")); err != nil {
+		t.Errorf("--name must win: %v", err)
+	}
+
+	noCluster := filepath.Join(t.TempDir(), "s.yaml")
+	os.WriteFile(noCluster, []byte("apiVersion: k8smatic/v1\nkind: Stack\nmetadata: {name: home}\n"), 0o600)
+	if code, _, errOut := initCmd("-f", noCluster); code != 1 || !strings.Contains(errOut, "no cluster section") {
+		t.Errorf("no cluster: %d %s", code, errOut)
 	}
 }

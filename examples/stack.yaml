@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=./stack.schema.json
+#
+# Example k8smatic stack. Versions are examples: pin the ones you test.
+#   k8smatic init -f stack.yaml
+#   ACME_EMAIL=you@example.com k8smatic apply -f stack.yaml
+apiVersion: k8smatic/v1
+kind: Stack
+metadata:
+  name: home
+
+cluster:
+  host: root@203.0.113.7
+  k3sVersion: v1.37.3+k3s1
+  tlsSANs: [k8s.example.com]
+
+repositories:
+  - name: traefik
+    url: https://traefik.github.io/charts
+  - name: jetstack
+    url: https://charts.jetstack.io
+
+releases:
+  - name: traefik
+    namespace: traefik
+    chart: traefik/traefik
+    version: 43.2.0
+
+  - name: cert-manager
+    namespace: cert-manager
+    chart: jetstack/cert-manager
+    version: v1.19.2
+    values:
+      crds:
+        enabled: true
+
+  - name: issuers
+    namespace: cert-manager
+    chart: ./charts/issuers
+    version: 0.1.0
+    needs: [cert-manager/cert-manager]
+    set:
+      - name: acme.email
+        env: ACME_EMAIL

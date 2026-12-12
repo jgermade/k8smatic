@@ -6,6 +6,16 @@ managed through a web UI built around a live resource graph.
 Status: early development (M0 foundations done). Current plan:
 [`ROADMAP/2026-12-12/`](ROADMAP/2026-12-12/).
 
+## Usage
+
+```sh
+k8smatic preflight root@203.0.113.7      # read-only readiness report
+k8smatic init -f stack.yaml              # install or update k3s (idempotent)
+k8smatic apply -f stack.yaml             # install or upgrade the stack's releases
+```
+
+See [`examples/stack.yaml`](examples/stack.yaml) for the stack file format.
+
 ## Development
 
 Requirements: Go (version in `go.mod`), Node.js 24, make.
