@@ -12,7 +12,7 @@ Primary user: the author's own servers. Published as open source from day one.
 
 | Layer | What it does | What it does *not* do |
 |-------|--------------|-----------------------|
-| 1. Cluster bootstrap | Install k3s (k0s as a possible alternative) over SSH; automate the painful parts: firewall, DNS, MTU, preflight checks. | Reinvent a Kubernetes distribution. |
+| 1. Cluster bootstrap | Install k3s (only k3s for now) over SSH; automate the painful parts: firewall, DNS, MTU, preflight checks. | Reinvent a Kubernetes distribution. |
 | 2. Base stack | One declarative file listing charts and pinned versions (Traefik, cert-manager, auth…), Helmfile-style. | Replace Helm. |
 | 3. Management | List releases, diff before apply, upgrade, rollback — from CLI and web. | Compete with Argo CD/Flux on GitOps. |
 
@@ -94,4 +94,4 @@ gantt
 
 ## Open questions
 
-- k3s only, or k0s too, in M1?
+None at the moment.

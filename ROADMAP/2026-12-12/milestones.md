@@ -10,7 +10,7 @@
 ## M1 — CLI MVP
 
 - `k8smatic preflight <host>`: SSH reachability, OS, ports, firewall, DNS, MTU.
-  Report-only.
+  Report-only. **Done 2026-12-12.**
 - `k8smatic init <host>`: idempotent k3s install over SSH, fixes reported by preflight,
   writes kubeconfig locally.
 - `k8smatic apply -f stack.yaml`: install/upgrade the declared charts with pinned

@@ -13,7 +13,7 @@ Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 | Web UI | [jq79](https://github.com/jgermade/jq79) single-file `.html` components, TypeScript, Vite+ (with the `jq79/vite` plugin), npm. Built into `internal/web/dist` and embedded in the Go binary (`go:embed`). |
 | Type checking | TypeScript 7 (typescript-go, native): `tsc --noEmit` is the authoritative type check. `vp check` runs format + lint only (its own `tsrs` type check stays off). |
 | Graph view | elkjs for layout, SVG rendered by jq79 components, framework-agnostic pan/zoom. |
-| Target clusters | k3s, bootstrapped over SSH. |
+| Target clusters | k3s only (k0s out of scope for now), bootstrapped over SSH. |
 | Web auth | Email + OTP and passkeys (WebAuthn). |
 | Dev mail | [Mailpit](https://mailpit.axllent.org/) run from its binary (no containers). |
 | License | Apache-2.0. |
@@ -23,8 +23,10 @@ Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 ```
 cmd/k8smatic/        CLI entry point
 internal/version/    build metadata (set with -ldflags)
+internal/remote/     Runner interface + SSH implementation (known_hosts enforced)
+internal/preflight/  read-only host probe (probe.sh) and pure evaluation rules
 internal/web/        HTTP handler + embedded UI (dist/ is build output)
-internal/bootstrap/  (M1) preflight + k3s install over SSH
+internal/bootstrap/  (M1) k3s install over SSH
 internal/stack/      (M1) stack file schema, validation, apply (Helm SDK)
 internal/graph/      (M3) resource graph from watches
 web/                 jq79 + TS frontend (Vite+)
@@ -132,11 +134,16 @@ CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web` and `build`.
 ## Dependencies
 
 Do not add or upgrade dependencies without asking (AGENTS.md). In use: Go
-standard library only; web: jq79, vite-plus, typescript. Approved direction, added
-when the code needs them: Helm SDK, client-go, an SSH client
-(`golang.org/x/crypto/ssh`), a WebAuthn library (`go-webauthn/webauthn`), elkjs.
+standard library and `golang.org/x/crypto` (ssh, agent, knownhosts); web: jq79,
+vite-plus, typescript. Approved direction, added when the code needs them: Helm SDK,
+client-go, a WebAuthn library (`go-webauthn/webauthn`), elkjs.
 
 ## Boundaries
 
 - Never run bootstrap commands against real hosts from tests; use fakes or local VMs.
+  SSH code is tested against an in-process SSH server (`internal/remote`).
+- SSH host keys are always verified against known_hosts; unknown or changed keys are
+  refused, never accepted automatically.
+- Remote scripts are POSIX sh, embedded with `go:embed`, and syntax-checked in tests
+  (`sh -n`). Preflight scripts must stay read-only.
 - Never log the setup token after first print, OTPs, SMTP passwords or kubeconfigs.

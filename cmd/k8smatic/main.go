@@ -2,9 +2,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
 	"github.com/jgermade/k8smatic/internal/version"
 )
@@ -12,23 +14,30 @@ import (
 const usage = `k8smatic — from an empty host to a managed Kubernetes cluster.
 
 Usage:
-  k8smatic <command>
+  k8smatic <command> [flags]
 
 Commands:
-  version   Print the version
-  help      Show this help
+  preflight   Check whether a host is ready for k3s (read-only)
+  version     Print the version
+  help        Show this help
+
+Run "k8smatic <command> -h" for the flags of a command.
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
 	switch args[0] {
+	case "preflight":
+		return runPreflight(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0
