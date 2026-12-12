@@ -87,7 +87,7 @@ gantt
   actions, no GitOps engine.
 - **Network bootstrap variance** (providers' firewalls, MTU, DNS) — keep preflight
   checks explicit and report-only before changing anything.
-- **Graph clutter** on real clusters — grouping and collapsing are part of M2, not a
+- **Graph clutter** on real clusters — grouping and collapsing are part of M3, not a
   later polish task.
 - **Security of the web UI** — it holds cluster-admin power; auth (M2) ships before
   any UI is usable, in every mode, and local mode binds to localhost only.
