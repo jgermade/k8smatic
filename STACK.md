@@ -34,7 +34,7 @@ internal/stack/      stack file schema (k8smatic/v1), strict validation, order, 
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
 internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
 internal/graph/      (M3) resource graph from watches
-web/                 jq79 + TS frontend (Vite+)
+web/                 jq79 + TS frontend (Vite+): src/App.html, src/views/*.html, src/lib/*.ts
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
 examples/            example stack file, its JSON Schema copy and a local chart
 ```

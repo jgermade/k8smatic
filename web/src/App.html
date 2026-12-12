@@ -1,23 +1,309 @@
 <script :setup lang="ts">
-  let title: string = "k8smatic";
+  import type { AppState, User } from "./lib/api";
+  const { api, errorMessage } = await import("./lib/api");
+  const [Setup, Login, Home, Users, Account] = await $importAll([
+    "./views/Setup.html",
+    "./views/Login.html",
+    "./views/Home.html",
+    "./views/Users.html",
+    "./views/Account.html",
+  ]);
+
+  let setupRequired = false;
+  let user: User | null = null;
+  let view = "home";
+  let loadError = "";
+  let ready = false;
+
+  const load = async () => {
+    try {
+      const st = await api<AppState>("GET", "state");
+      setupRequired = st.setupRequired;
+      user = st.user;
+      loadError = "";
+    } catch (err) {
+      loadError = errorMessage(err);
+    }
+    ready = true;
+  };
+
+  const signedIn = (u: User) => {
+    user = u;
+    setupRequired = false;
+    view = "home";
+    void load(); // a passkey may have been added since u was read
+  };
+
+  const signOut = async () => {
+    await api("POST", "logout").catch(() => {});
+    user = null;
+  };
+
+  await load();
 </script>
 
-<header class="bar">
-  <h1>{{ title }}</h1>
-  <p>From an empty host to a managed Kubernetes cluster.</p>
+<header class="top">
+  <span class="brand">k8smatic</span>
+  <nav :if="user">
+    <button class="tab" :class.active="view === 'home'" @click="view = 'home'">Cluster</button>
+    <button class="tab" :class.active="view === 'users'" @click="view = 'users'">Users</button>
+    <button class="tab" :class.active="view === 'account'" @click="view = 'account'">
+      Account
+    </button>
+  </nav>
+  <span :if="user" class="who">
+    <span class="muted">{{ user.email }} ({{ user.role }})</span>
+    <button class="link" @click="signOut">Sign out</button>
+  </span>
 </header>
 
-<style scoped>
-  .bar {
-    font-family: system-ui, sans-serif;
-    padding: 1rem 1.5rem;
+<div class="content">
+  <p :if="loadError" class="error card narrow" role="alert">
+    Cannot reach k8smatic: {{ loadError }}
+  </p>
+  <Setup :elseif="ready && setupRequired && !user" @signed-in="signedIn($event.detail)" />
+  <Login :elseif="ready && !user" @signed-in="signedIn($event.detail)" />
+  <Home :elseif="user && view === 'home'" />
+  <Users :elseif="user && view === 'users'" :user />
+  <Account :elseif="user && view === 'account'" :user @changed="load" />
+</div>
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #1d2330;
+    --muted: #677085;
+    --bg: #f5f6f8;
+    --card: #fff;
+    --line: #dde1e8;
+    --accent: #2f6fde;
+    --danger: #c3362b;
+    --ok: #1f8a4c;
+    --warn: #b7791f;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    color: var(--fg);
+    background: var(--bg);
   }
-  h1 {
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e4e7ee;
+      --muted: #9aa3b5;
+      --bg: #14171d;
+      --card: #1c2028;
+      --line: #2e3440;
+      --accent: #6d9cf0;
+      --danger: #ef6b5f;
+      --ok: #4cc283;
+      --warn: #e0a84a;
+    }
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
     margin: 0;
-    font-size: 1.5rem;
   }
-  p {
-    margin: 0.25rem 0 0;
-    color: #555;
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+  }
+  h3 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1rem;
+  }
+  code {
+    font-size: 0.9em;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0.6rem 1.5rem;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .top nav {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .who {
+    margin-left: auto;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .content {
+    max-width: 960px;
+    margin: 1.5rem auto;
+    padding: 0 1rem;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+  }
+  .narrow {
+    max-width: 460px;
+    margin: 3rem auto;
+  }
+  form,
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  form.row {
+    flex-direction: row;
+    margin-top: 1rem;
+  }
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  input,
+  select {
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.45rem 0.6rem;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: 0;
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    background: var(--accent);
+    color: #fff;
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  button.link,
+  button.tab {
+    background: none;
+    color: var(--accent);
+    padding: 0.4rem 0.6rem;
+  }
+  button.tab {
+    color: var(--muted);
+  }
+  button.tab.active {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  button.danger {
+    color: var(--danger);
+  }
+  button.wide {
+    width: 100%;
+    margin-bottom: 0.5rem;
+  }
+  .row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .row.spread {
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+  .row.spread h2 {
+    margin: 0;
+  }
+  input[type="number"] {
+    width: 7rem;
+  }
+  .grow > input {
+    width: 100%;
+  }
+  .grow {
+    flex: 1;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .error {
+    color: var(--danger);
+  }
+  .notice {
+    color: var(--ok);
+  }
+  .list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .list > li {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .list > li > button {
+    margin-left: auto;
+  }
+  .problems {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.9rem;
+  }
+  .badge {
+    font-size: 0.75rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 99px;
+    border: 1px solid currentColor;
+  }
+  .badge.healthy {
+    color: var(--ok);
+  }
+  .badge.progressing {
+    color: var(--warn);
+  }
+  .badge.unhealthy,
+  .badge.missing {
+    color: var(--danger);
+  }
+  .badge.unknown {
+    color: var(--muted);
+  }
+  table.users {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  table.users th,
+  table.users td {
+    text-align: left;
+    padding: 0.5rem 0.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  table.users th {
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: 500;
   }
 </style>

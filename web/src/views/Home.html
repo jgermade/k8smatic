@@ -1,0 +1,68 @@
+<script :setup lang="ts">
+  import type { ClusterReport } from "../lib/api";
+  const { api, errorMessage } = await import("../lib/api");
+
+  let report: ClusterReport | null = null;
+  let error = "";
+  let loading = false;
+
+  const load = async () => {
+    loading = true;
+    try {
+      report = await api<ClusterReport>("GET", "cluster/status");
+      error = "";
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      loading = false;
+    }
+  };
+
+  $: nodes = report?.nodes ?? [];
+  $: releases = report?.releases ?? [];
+
+  await $mounted();
+  await load();
+</script>
+
+<section class="card">
+  <div class="row spread">
+    <h2>Cluster</h2>
+    <button class="link" :disabled="loading" @click="load">
+      {{ loading ? "Refreshing…" : "Refresh" }}
+    </button>
+  </div>
+  <p :if="error" class="error" role="alert">{{ error }}</p>
+  <p :elseif="report" class="muted">{{ report.server }} · Kubernetes {{ report.version }}</p>
+  <p :else class="muted">Loading…</p>
+
+  <h3>Nodes</h3>
+  <ul class="list">
+    <li :each="n in nodes" :key="n.name">
+      <span class="badge" :class="n.ready && !n.problems ? 'healthy' : 'unhealthy'"
+        >{{ n.ready ? "ready" : "not ready" }}</span
+      >
+      <strong>{{ n.name }}</strong>
+      <span class="muted">{{ (n.roles ?? []).join(", ") }} · {{ n.version }}</span>
+      <ul :if="n.problems" class="problems">
+        <li :each="p in n.problems">{{ p }}</li>
+      </ul>
+    </li>
+  </ul>
+  <p :if="report && !nodes.length" class="muted">No nodes.</p>
+
+  <h3>Releases</h3>
+  <ul class="list">
+    <li :each="r in releases" :key="r.id">
+      <span class="badge" :class="r.health">{{ r.health }}</span>
+      <strong>{{ r.id }}</strong>
+      <span class="muted">{{ r.chart }} {{ r.version }}</span>
+      <ul :if="r.problems" class="problems">
+        <li :each="p in r.problems">{{ p }}</li>
+      </ul>
+    </li>
+  </ul>
+  <p :if="report && !releases.length" class="muted">
+    No Helm releases yet. Install some with <code>k8smatic apply</code>.
+  </p>
+</section>

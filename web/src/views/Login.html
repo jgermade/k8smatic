@@ -1,0 +1,97 @@
+<script :setup lang="ts">
+  const { api, errorMessage } = await import("../lib/api");
+  const { passkeysSupported } = await import("../lib/webauthn");
+  const { signInWithPasskey } = await import("../lib/session");
+
+  const canPasskey = passkeysSupported();
+  // passkey → email → code
+  let step = canPasskey ? "passkey" : "email";
+  let email = "";
+  let code = "";
+  let error = "";
+  let busy = false;
+
+  const run = async (fn: () => Promise<void>) => {
+    error = "";
+    busy = true;
+    try {
+      await fn();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const passkey = () => run(async () => $emit("signed-in", await signInWithPasskey()));
+
+  const requestCode = () =>
+    run(async () => {
+      await api("POST", "login/code", { email: email.trim() });
+      step = "code";
+    });
+
+  const verify = () =>
+    run(async () => {
+      $emit(
+        "signed-in",
+        await api("POST", "login/verify", { email: email.trim(), code: code.trim() }),
+      );
+    });
+</script>
+
+<section class="card narrow">
+  <h2>Sign in</h2>
+
+  <div :if="step === 'passkey'">
+    <button class="wide" :disabled="busy" @click="passkey">Sign in with a passkey</button>
+    <button type="button" class="link" @click="step = 'email'">Use an email code instead</button>
+  </div>
+
+  <form :elseif="step === 'email'" @submit.prevent="requestCode">
+    <p>
+      We will email you a one-time code. Use this to accept an invitation or if you lost your
+      passkey.
+    </p>
+    <label
+      >Email
+      <input
+        name="email"
+        type="email"
+        autocomplete="email"
+        required
+        :value="email"
+        @input="email = $event.target.value"
+    /></label>
+    <div class="row">
+      <button :disabled="busy">Send code</button>
+      <button :if="canPasskey" type="button" class="link" @click="step = 'passkey'">
+        Use a passkey
+      </button>
+    </div>
+  </form>
+
+  <form :elseif="step === 'code'" @submit.prevent="verify">
+    <p>
+      If <strong>{{ email }}</strong> has access, a 6-digit code is on its way. It expires in 10
+      minutes.
+    </p>
+    <label
+      >Code
+      <input
+        name="code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        required
+        :value="code"
+        @input="code = $event.target.value"
+    /></label>
+    <div class="row">
+      <button :disabled="busy">Sign in</button>
+      <button type="button" class="link" @click="step = 'email'">Back</button>
+    </div>
+  </form>
+
+  <p :if="error" class="error" role="alert">{{ error }}</p>
+</section>

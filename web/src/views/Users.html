@@ -1,0 +1,115 @@
+<script :setup="{ user }" lang="ts">
+  import type { Role, User } from "../lib/api";
+  const { api, errorMessage } = await import("../lib/api");
+
+  let users: User[] = [];
+  let email = "";
+  let role: Role = "admin";
+  let error = "";
+  let notice = "";
+  let busy = false;
+
+  $: isOwner = user?.role === "owner";
+  $: owners = users.filter((u) => u.role === "owner").length;
+
+  const run = async (fn: () => Promise<void>) => {
+    error = "";
+    notice = "";
+    busy = true;
+    try {
+      await fn();
+      users = await api<User[]>("GET", "users");
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const invite = () =>
+    run(async () => {
+      const res = await api<{ user: User; warning?: string }>("POST", "users", {
+        email: email.trim(),
+        role,
+      });
+      notice = res.warning ?? `Invitation sent to ${res.user.email}.`;
+      email = "";
+    });
+
+  const setRole = (u: User, r: Role) =>
+    run(async () => void (await api("PATCH", `users/${u.id}`, { role: r })));
+
+  const remove = (u: User) => {
+    if (!confirm(`Remove ${u.email}? They are signed out at once.`)) return;
+    return run(async () => api("DELETE", `users/${u.id}`));
+  };
+
+  await run(async () => {});
+</script>
+
+<section class="card">
+  <h2>Users</h2>
+  <p class="muted" :if="!isOwner">Only owners can invite or change users.</p>
+
+  <table class="users">
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Role</th>
+        <th>Passkeys</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr :each="u in users" :key="u.id" :data-email="u.email">
+        <td>{{ u.email }}<span :if="u.id === user.id" class="muted"> (you)</span></td>
+        <td>
+          <select
+            :if="isOwner"
+            :value="u.role"
+            :disabled="busy || (u.role === 'owner' && owners === 1)"
+            @change="setRole(u, $event.target.value)"
+            aria-label="Role"
+          >
+            <option value="owner">owner</option>
+            <option value="admin">admin</option>
+          </select>
+          <span :else>{{ u.role }}</span>
+        </td>
+        <td>{{ u.passkeys.length }}</td>
+        <td>
+          <button
+            :if="isOwner"
+            class="link danger"
+            :disabled="busy || (u.role === 'owner' && owners === 1)"
+            @click="remove(u)"
+          >
+            Remove
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <form :if="isOwner" class="row" @submit.prevent="invite">
+    <input
+      name="invite-email"
+      type="email"
+      placeholder="email@example.com"
+      required
+      class="grow"
+      aria-label="Email to invite"
+      :value="email"
+      @input="email = $event.target.value"
+    />
+    <select name="invite-role" aria-label="Role" :value="role" @change="role = $event.target.value">
+      <option value="admin">admin</option>
+      <option value="owner">owner</option>
+    </select>
+    <button :disabled="busy">Invite</button>
+  </form>
+  <p class="muted" :if="isOwner">Owners manage users and settings. Admins operate the cluster.</p>
+
+  <p :if="notice" class="notice" role="status">{{ notice }}</p>
+  <p :if="error" class="error" role="alert">{{ error }}</p>
+</section>
