@@ -2,10 +2,18 @@
 # Local development (`make up`): Mailpit, the web UI rebuilt on every change,
 # and `k8smatic ui` serving it from disk. Ctrl-C stops everything.
 #
-#   make up                                   # no cluster: auth flows only
-#   make up KUBE=~/k3s.yaml                   # a cluster (the UI creates the
-#                                             #   k8smatic:* ClusterRoleBindings)
+#   make up                                   # a throwaway k3d cluster (Docker)
+#                                             #   with examples/stack.yaml
+#   make up STACK=my-stack.yaml               # ...with another stack
+#   make up KUBE=~/k3s.yaml                   # your cluster instead (the UI creates
+#                                             #   the k8smatic:* ClusterRoleBindings)
 #   make up KUBE=~/k3s.yaml STACK=stack.yaml  # ...and a stack to compare and apply
+#   make down                                 # delete the k3d cluster
+#
+# The k3d cluster (k8smatic-dev, k3s without Traefik, so the example stack can
+# install its own) outlives Ctrl-C, so the next `make up` starts in seconds.
+# K3D_ARGS adds `k3d cluster create` flags, e.g. on a cgroup v1 Docker host:
+#   K3D_ARGS='--k3s-arg --kubelet-arg=fail-cgroupv1=false@server:*'
 #
 # Users and settings live in .tmp/dev/ and survive restarts (delete it to see
 # setup again). Front-end changes show after a browser refresh; Go changes need
@@ -19,9 +27,47 @@ ui_port=${UI_PORT:-7979}
 smtp_port=${UI_SMTP_PORT:-1025}
 mail_port=${UI_MAIL_PORT:-8025}
 dev="$root/.tmp/dev"
+cluster=k8smatic-dev
+k3d="$root/.tmp/bin/k3d"
 mkdir -p "$dev"
 
 step() { printf '\n==> %s\n' "$*"; }
+
+if [ "${1:-}" = down ]; then
+	if [ -x "$k3d" ] && "$k3d" cluster get "$cluster" >/dev/null 2>&1; then
+		"$k3d" cluster delete "$cluster"
+	else
+		echo "no $cluster cluster"
+	fi
+	rm -f "$dev/k3d.kubeconfig"
+	exit 0
+fi
+
+kubeconfig=${KUBE:-}
+if [ -z "$kubeconfig" ]; then
+	docker info >/dev/null 2>&1 || {
+		echo "dev.sh: make up runs a local k3d cluster and needs Docker running" >&2
+		echo "        (Docker Desktop, OrbStack, Colima...), or pass KUBE=path/to/kubeconfig" >&2
+		exit 1
+	}
+	sh scripts/k3d.sh .tmp/bin
+	if ! "$k3d" cluster get "$cluster" >/dev/null 2>&1; then
+		step "Creating the k3d cluster $cluster (once; make down deletes it)"
+		# shellcheck disable=SC2086 # K3D_ARGS is a list of flags
+		"$k3d" cluster create "$cluster" --no-lb --wait --timeout 300s \
+			--kubeconfig-update-default=false \
+			--k3s-arg '--disable=traefik@server:*' ${K3D_ARGS:-}
+	else
+		step "Starting the k3d cluster $cluster"
+		"$k3d" cluster start "$cluster" --wait --timeout 300s
+	fi
+	# Only this file points at the cluster: your ~/.kube/config is left alone.
+	(umask 077 && "$k3d" kubeconfig get "$cluster" >"$dev/k3d.kubeconfig")
+	kubeconfig="$dev/k3d.kubeconfig"
+	STACK=${STACK:-examples/stack.yaml}
+	# examples/stack.yaml reads the ACME account email from the environment.
+	export ACME_EMAIL="${ACME_EMAIL:-dev@example.com}"
+fi
 
 sh scripts/mailpit.sh .tmp/bin
 [ -d web/node_modules ] || { echo "dev.sh: run make install first" >&2; exit 1; }
@@ -54,19 +100,6 @@ until [ -f internal/web/dist/index.html ]; do
 	sleep 0.1
 done
 
-kubeconfig=${KUBE:-}
-if [ -z "$kubeconfig" ]; then
-	kubeconfig="$dev/no-cluster.kubeconfig"
-	cat >"$kubeconfig" <<KUBE
-apiVersion: v1
-kind: Config
-clusters: [{name: none, cluster: {server: "https://127.0.0.1:1"}}]
-users: [{name: none, user: {token: none}}]
-contexts: [{name: none, context: {cluster: none, user: none}}]
-current-context: none
-KUBE
-	echo "No cluster (set KUBE=path/to/kubeconfig): the cluster pages show their error state."
-fi
 set -- --kubeconfig "$kubeconfig" --listen "127.0.0.1:$ui_port"
 if [ -n "${STACK:-}" ]; then
 	set -- "$@" -f "$STACK"

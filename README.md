@@ -57,15 +57,18 @@ format is described in [`docs/stack-file.md`](docs/stack-file.md).
 
 ## Development
 
-Requirements: make, curl and tar. `make install` gets the rest when it is missing:
+Requirements: make, curl, tar, and Docker for `make up` (Docker Desktop, OrbStack,
+Colima...). `make install` gets the rest when it is missing:
 Go (1.21+; it downloads the version in `go.mod` by itself) and Node.js (24.11+;
 22.18+ and 26+ work too, 25 does not). Node comes from nvm if you have it (`.nvmrc`),
 otherwise both are downloaded into `.tmp/tools/`, checksum-verified, without sudo.
 
 ```sh
-make install   # (make i) Go and Node.js if missing, Go modules, npm packages, Mailpit
+make install   # (make i) Go and Node.js if missing, Go modules, npm packages, Mailpit, k3d
 make up        # local development: http://localhost:7979, mail at http://localhost:8025
-make up KUBE=~/k3s.yaml STACK=stack.yaml   # ...against a cluster, with a stack
+make up STACK=my-stack.yaml                # ...with another stack
+make up KUBE=~/k3s.yaml STACK=stack.yaml   # ...against your own cluster instead
+make down      # delete the k3d cluster of make up
 make test      # unit tests (Go + web)
 make check     # format, lint, type check and tests: run before committing
 make build     # bin/k8smatic with the web UI embedded
@@ -73,7 +76,11 @@ make e2e       # browser tests (needs a Playwright Chromium)
 make help      # every target
 ```
 
-`make up` rebuilds the web UI on every change (refresh the browser); restart it after
+`make up` runs a throwaway k3d cluster in Docker (`k8smatic-dev`, k3s without its
+bundled Traefik) with [`examples/stack.yaml`](examples/stack.yaml), ready to compare
+and apply. The cluster outlives Ctrl-C, so the next `make up` starts in seconds;
+`make down` deletes it. Its kubeconfig is `.tmp/dev/k3d.kubeconfig`: your
+`~/.kube/config` is left alone. `make up` rebuilds the web UI on every change (refresh the browser); restart it after
 Go changes. Its users live in `.tmp/dev/` (delete it to see setup again). The first
 run prints a setup link; its form comes prefilled with the local Mailpit, so it needs
 only an email (read the code at `http://localhost:8025`).

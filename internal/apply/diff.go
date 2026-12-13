@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/kube"
 	ri "helm.sh/helm/v4/pkg/release"
 	release "helm.sh/helm/v4/pkg/release/v1"
@@ -166,21 +167,18 @@ func diffRelease(ctx context.Context, h Helm, objs Objects, s *stack.Stack, r st
 
 	// Render exactly as apply would, as a dry run. "server" lets templates
 	// use lookup against the cluster.
-	var rel ri.Releaser
-	if current == nil || !deployed {
-		d.Install = true
-		in := action.NewInstall(cfg)
-		in.ReleaseName, in.Namespace = r.Name, r.Namespace
-		in.Replace = current != nil
-		in.DryRunStrategy = action.DryRunServer
-		in.TakeOwnership = r.Adopt
-		rel, err = in.RunWithContext(ctx, ch, values)
-	} else {
-		up := action.NewUpgrade(cfg)
-		up.Namespace = r.Namespace
-		up.DryRunStrategy = action.DryRunServer
-		up.TakeOwnership = r.Adopt
-		rel, err = up.RunWithContext(ctx, r.Name, ch, values)
+	d.Install = current == nil || !deployed
+	rel, err := render(ctx, cfg, r, ch, values, d.Install, current != nil, action.DryRunServer)
+	if err != nil && missingKind(err) {
+		// The chart uses kinds the cluster does not serve yet, e.g. a
+		// ClusterIssuer before the release that installs cert-manager's CRDs
+		// has been applied. The server cannot build those objects, so render
+		// them client-side, on a fresh configuration (a client dry run swaps
+		// its Kubernetes client for a printer).
+		if cfg, err = h.Config(r.Namespace); err != nil {
+			return d, err
+		}
+		rel, err = render(ctx, cfg, r, ch, values, d.Install, current != nil, action.DryRunClient)
 	}
 	if err != nil {
 		return d, fmt.Errorf("rendering: %w", err)
@@ -237,9 +235,41 @@ func diffRelease(ctx context.Context, h Helm, objs Objects, s *stack.Stack, r st
 	return d, nil
 }
 
+// render dry-runs the install or upgrade that apply would run.
+// install is true when no revision was ever deployed; replace when one exists
+// all the same (a failed first install).
+func render(ctx context.Context, cfg *action.Configuration, r stack.Release, ch *chart.Chart, values map[string]any, install, replace bool, strategy action.DryRunStrategy) (ri.Releaser, error) {
+	if install {
+		in := action.NewInstall(cfg)
+		in.ReleaseName, in.Namespace = r.Name, r.Namespace
+		in.Replace = replace
+		in.DryRunStrategy = strategy
+		in.TakeOwnership = r.Adopt
+		return in.RunWithContext(ctx, ch, values)
+	}
+	up := action.NewUpgrade(cfg)
+	up.Namespace = r.Namespace
+	up.DryRunStrategy = strategy
+	up.TakeOwnership = r.Adopt
+	return up.RunWithContext(ctx, r.Name, ch, values)
+}
+
+// missingKind reports a render that failed because the cluster does not
+// serve a kind the chart uses. Helm flattens the RESTMapper error into text.
+func missingKind(err error) bool {
+	return meta.IsNoMatchError(err) || strings.Contains(err.Error(), "no matches for kind")
+}
+
 // diffObject compares one desired object with its live state.
 func diffObject(ctx context.Context, objs Objects, obj *unstructured.Unstructured) (*ObjectChange, error) {
 	res, err := resourceFor(objs, obj)
+	if meta.IsNoMatchError(err) {
+		// A kind the cluster does not serve yet (its CRD comes with this
+		// release or one it needs): no such object can exist.
+		after := toYAML(normalize(obj), nil)
+		c := change(Create, obj, unifiedDiff("live", "after apply", "", after))
+		return &c, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +319,12 @@ func parseManifest(manifest, namespace string, mapper meta.RESTMapper) ([]*unstr
 		}
 		obj := &unstructured.Unstructured{Object: m}
 		mapping, err := mapper.RESTMapping(obj.GroupVersionKind().GroupKind(), obj.GroupVersionKind().Version)
+		if meta.IsNoMatchError(err) {
+			// Not served yet (see diffObject): its scope is unknown, so
+			// keep the namespace the chart gave it.
+			out = append(out, obj)
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", describe(obj), err)
 		}

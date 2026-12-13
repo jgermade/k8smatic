@@ -12,7 +12,7 @@ SHELL := /usr/bin/env sh
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
-.PHONY: all help require install i test up check check-go check-web check-setup web build dist e2e
+.PHONY: all help require install i test up down check check-go check-web check-setup web build dist e2e
 
 all: check build
 
@@ -24,13 +24,14 @@ help:
 require:
 	@sh scripts/require.sh
 
-## install (i): Go and Node.js if missing (Node via nvm when present), then Go modules, npm packages, Mailpit
+## install (i): Go and Node.js if missing (Node via nvm when present), then Go modules, npm packages, Mailpit, k3d
 install:
 	@sh scripts/tools.sh
 	@sh scripts/require.sh
 	go mod download
 	cd web && npm ci
 	sh scripts/mailpit.sh .tmp/bin
+	sh scripts/k3d.sh .tmp/bin
 i: install
 
 ## test: unit tests only, Go and web (check also lints; e2e runs the browser)
@@ -38,9 +39,13 @@ test: require
 	go test ./...
 	cd web && npx vp test run
 
-## up: local development: Mailpit, the UI rebuilt on change, k8smatic ui (KUBE=, STACK=)
+## up: local development: a k3d cluster (Docker) with examples/stack.yaml, Mailpit, the UI rebuilt on change (KUBE=, STACK=)
 up: require
 	sh scripts/dev.sh
+
+## down: delete the k3d cluster of make up (users in .tmp/dev/ stay)
+down:
+	sh scripts/dev.sh down
 
 ## check: every verification command: format, lint, types, tests (see STACK.md)
 check: require check-go check-web check-setup

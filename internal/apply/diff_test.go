@@ -3,11 +3,16 @@ package apply
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/kube"
+	kubefake "helm.sh/helm/v4/pkg/kube/fake"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -174,5 +179,47 @@ func TestApplyRepairsDrift(t *testing.T) {
 	out, err = Apply(context.Background(), h.Helm, s, Options{})
 	if err != nil || actions(out) != "apps/web=unchanged" {
 		t.Fatalf("no objects: %s %v", actions(out), err)
+	}
+}
+
+// unservedKinds is a kube client for a cluster that serves none of the
+// chart's kinds yet, as Helm's real client reports it.
+type unservedKinds struct{ *kubefake.PrintingKubeClient }
+
+func (unservedKinds) Build(io.Reader, bool) (kube.ResourceList, error) {
+	return nil, errors.New(`resource mapping not found for name: "letsencrypt" namespace: "" from "": no matches for kind "ClusterIssuer" in version "cert-manager.io/v1"` + "\nensure CRDs are installed first")
+}
+
+// A release whose kinds come from a CRD that a release it needs installs
+// (cert-manager, then its issuers) still diffs on a fresh cluster: rendered
+// client-side, every object of an unserved kind is a create.
+func TestDiffKindNotServedYet(t *testing.T) {
+	dir := t.TempDir()
+	h := newFakeHelm(t)
+	config := h.Config
+	h.Config = func(ns string) (*action.Configuration, error) {
+		cfg, err := config(ns)
+		if err == nil {
+			cfg.KubeClient = unservedKinds{&kubefake.PrintingKubeClient{Out: io.Discard}}
+		}
+		return cfg, err
+	}
+	issuer := "apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: letsencrypt\nspec:\n  acme:\n    email: {{ .Values.email | quote }}\n"
+	writeChart(t, dir, "issuers", "0.1.0", issuer)
+	s := parse(t, dir, header+"releases:\n  - {name: issuers, namespace: cert-manager, chart: ./issuers, version: 0.1.0, values: {email: a@example.com}}\n")
+
+	diffs, err := Diff(context.Background(), h.Helm, diffCluster(t), s, DiffOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diffs) != 1 || !diffs[0].Install || len(diffs[0].Changes) != 1 {
+		t.Fatalf("diffs: %+v", diffs)
+	}
+	c := diffs[0].Changes[0]
+	if c.Action != Create || c.ID() != "cert-manager.io/ClusterIssuer//letsencrypt" || !strings.Contains(c.Diff, `+    email: a@example.com`) {
+		t.Errorf("change %s %s:\n%s", c.Action, c.ID(), c.Diff)
+	}
+	if len(diffs[0].Desired) != 1 {
+		t.Errorf("desired: %d objects", len(diffs[0].Desired))
 	}
 }

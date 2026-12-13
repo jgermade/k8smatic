@@ -68,7 +68,9 @@ k8smatic diff [flags]
 Shows what `apply` would change, object by object: what it would create, update
 (manual edits it would undo included) and delete, plus orphaned releases. Charts are
 rendered as apply renders them and each object is compared through a server-side dry
-run: nothing changes. Secret values are never shown.
+run: nothing changes. Secret values are never shown. On a fresh cluster, a release
+whose kinds come from a CRD that a release it `needs` installs (a cert-manager
+`ClusterIssuer`, say) is rendered client-side, and its objects show as creates.
 
 | Flag | Meaning |
 |---|---|

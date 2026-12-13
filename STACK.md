@@ -486,15 +486,22 @@ Security invariants:
   system-wide. `make require` (before test, up, check, web) only checks, and points
   to `make install`.
 - `make install` (`make i`): the toolchain above, then `go mod download`, `npm ci` in
-  web/, pinned Mailpit.
+  web/, pinned Mailpit, pinned k3d (`scripts/k3d.sh`, sha256 from the release's
+  checksums.txt).
   `make test`: unit tests only (Go and web), quicker than `make check`.
 - `make up` (`scripts/dev.sh`): Mailpit (SMTP `127.0.0.1:1025`, UI `:8025`),
   `vp build --watch` into `internal/web/dist`, and `k8smatic ui` on `:7979` serving
   that directory from disk (`K8SMATIC_DEV_WEB_DIR`, read only by `ui`, never by
-  `serve`), so a front-end change shows on refresh without rebuilding Go. `KUBE=`
-  and `STACK=` pick a cluster and a stack (without `KUBE` it uses an unreachable
-  placeholder, like the E2E: the UI would create the `k8smatic:*` bindings in a real
-  cluster, so it is never the default kubeconfig). Dev users persist in `.tmp/dev/`.
+  `serve`), so a front-end change shows on refresh without rebuilding Go. Without
+  `KUBE` it creates (or starts) a k3d cluster `k8smatic-dev` (needs Docker; `--no-lb`,
+  Traefik disabled so `examples/stack.yaml` installs its own) and uses
+  `examples/stack.yaml` unless `STACK=` names another, with `ACME_EMAIL` defaulting
+  to `dev@example.com`. Its kubeconfig goes to `.tmp/dev/k3d.kubeconfig` only (never
+  `~/.kube/config`). The cluster outlives Ctrl-C; `make down` deletes it.
+  `K3D_ARGS` adds `k3d cluster create` flags (a cgroup v1 Docker host needs
+  `--k3s-arg --kubelet-arg=fail-cgroupv1=false@server:*`). `KUBE=` picks your own
+  cluster instead; it is never the default kubeconfig, because the UI creates the
+  `k8smatic:*` bindings in the cluster. Dev users persist in `.tmp/dev/`.
   Ports: `UI_PORT`, `UI_SMTP_PORT`, `UI_MAIL_PORT`. Go changes need a restart.
   It also sets `K8SMATIC_DEV_SMTP=127.0.0.1:<smtp port>` (read only by `ui`):
   `GET /api/state` then carries `setupSmtp` (host, port, security none; never a
