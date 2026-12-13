@@ -34,6 +34,7 @@ internal/stack/      stack file schema (k8smatic/v1), strict validation, order, 
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
 internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
 internal/graph/      resource graph: Build (pure), Watch (informers), Hub (one watch per identity)
+internal/inspect/    details panel reads: events, Pod logs, Helm release values (masked)
 web/                 jq79 + TS frontend (Vite+): src/App.html, src/views/*.html, src/lib/*.ts
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
 examples/            example stack file, its JSON Schema copy and a local chart
@@ -86,7 +87,10 @@ calls; `make e2e` loads it.
 - **Selects are customizable selects** (`appearance: base-select`): the first child
   is `<button><selectedcontent></selectedcontent>` + caret icon, and each option
   holds the check icon and a `<span>` label. Browsers without base-select fall back
-  to the native control.
+  to the native control. Options from `:each` need a static first option
+  (`<option value="" hidden></option>`): the HTML parser copies the first option
+  into `<selectedcontent>` before jq79 runs, and jq79 would evaluate that copy out
+  of the loop's scope.
 - Every text/background pair the styles use meets WCAG AA (4.5:1) in light and dark;
   `web/src/styles/tokens.test.ts` checks it. Add new pairs there.
 - 14px base text, 4px spacing (`--space-*`) on a 16px paper grid, radii 1-3px,
@@ -264,6 +268,14 @@ Security invariants:
   it (pan, zoom, keyboard-focusable nodes, details panel); `src/views/Graph.html`
   feeds it from the stream. The styleguide draws it from `src/lib/graph.sample.ts`,
   which `e2e/graph.spec.ts` exercises without a cluster.
+- Details panel (`src/components/NodeDetails.html`, read-only, impersonated): tabs
+  Events (`GET /api/inspect/events?id=...`, the node's objects plus the hidden ones
+  behind it, at most 50), Logs (`/api/inspect/logs`, last 500 lines, at most 2000 and
+  512 KB, with a Follow checkbox polling every 3 s) and Values (`/api/inspect/release`).
+  **Helm values are masked on the server**: scalars under keys that look secret
+  (password, secret, token, key, auth, cert, ...) become `(hidden by k8smatic)`,
+  with no way to reveal them in the UI; `helm get values` is the tool for that.
+  `internal/inspect` holds the logic.
 - Reactive statements (`$:`) must not write store values they read (jq79 stops
   after 100 rounds); keep counters and similar state in closures.
 

@@ -24,6 +24,7 @@ import (
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
+	"github.com/jgermade/k8smatic/internal/inspect"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -40,6 +41,10 @@ type Cluster interface {
 	// Graph subscribes to the live resource graph; the channel closes when
 	// ctx is done or the watch fails.
 	Graph(ctx context.Context, as rest.ImpersonationConfig) (<-chan graph.Update, error)
+	// Events, Logs and Release feed the graph's details panel.
+	Events(ctx context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error)
+	Logs(ctx context.Context, as rest.ImpersonationConfig, namespace, pod, container string, tail int64) (inspect.Logs, error)
+	Release(ctx context.Context, as rest.ImpersonationConfig, namespace, name string) (inspect.Release, error)
 }
 
 // Options configures the server.
@@ -93,6 +98,9 @@ func (s *Server) routes() {
 	api("DELETE /api/users/{id}/passkeys/{cred}", s.signedIn(s.removePasskey))
 	api("GET /api/cluster/status", s.signedIn(s.clusterStatus))
 	api("GET /api/graph/events", s.signedIn(s.graphEvents))
+	api("GET /api/inspect/events", s.signedIn(s.withCluster(s.inspectEvents)))
+	api("GET /api/inspect/logs", s.signedIn(s.withCluster(s.inspectLogs)))
+	api("GET /api/inspect/release", s.signedIn(s.withCluster(s.inspectRelease)))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API endpoint")
 	})
@@ -149,6 +157,17 @@ func (s *Server) signedIn(next func(http.ResponseWriter, *http.Request, auth.Use
 		if !ok {
 			s.clearCookie(w)
 			writeError(w, http.StatusUnauthorized, "your session has ended, sign in again")
+			return
+		}
+		next(w, r, u)
+	}
+}
+
+// withCluster answers 503 when no cluster is configured.
+func (s *Server) withCluster(next func(http.ResponseWriter, *http.Request, auth.User)) func(http.ResponseWriter, *http.Request, auth.User) {
+	return func(w http.ResponseWriter, r *http.Request, u auth.User) {
+		if s.opts.Cluster == nil {
+			writeError(w, http.StatusServiceUnavailable, "no cluster configured")
 			return
 		}
 		next(w, r, u)

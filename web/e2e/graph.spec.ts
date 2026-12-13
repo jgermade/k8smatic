@@ -30,7 +30,9 @@ test("the resource graph lays out, collapses, selects and zooms", async ({ page 
   await pods.click();
   const details = graph.getByRole("complementary", { name: "Details" });
   await expect(details).toContainText("web-5d8f-c: Pod phase not available");
-  await expect(details.locator(".rg-members li")).toHaveCount(3);
+  await expect(details.locator(".nd-members li")).toHaveCount(3);
+  // Without a cluster behind it (the styleguide) there is only the details tab.
+  await expect(details.getByRole("tab")).toHaveCount(0);
   await details.getByRole("button", { name: "Close details" }).click();
   await expect(details).toHaveCount(0);
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,13 +17,16 @@ import (
 	"testing"
 
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/auth/passkeytest"
 	"github.com/jgermade/k8smatic/internal/graph"
+	"github.com/jgermade/k8smatic/internal/inspect"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -56,6 +60,36 @@ type fakeCluster struct {
 	as []rest.ImpersonationConfig
 	// graph feeds Graph subscriptions; nil makes Graph fail.
 	graph chan graph.Update
+}
+
+func (c *fakeCluster) Events(_ context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error) {
+	c.record(as)
+	if refs[0].Name == "forbidden" {
+		return nil, apierrors.NewForbidden(schema.GroupResource{Resource: "events"}, "", errors.New("no"))
+	}
+	return []inspect.Event{{Object: refs[0].Kind + "/" + refs[0].Name, Reason: "BackOff"}}, nil
+}
+
+func (c *fakeCluster) Logs(_ context.Context, as rest.ImpersonationConfig, ns, pod, container string, tail int64) (inspect.Logs, error) {
+	c.record(as)
+	switch pod {
+	case "gone":
+		return inspect.Logs{}, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, pod)
+	case "waiting":
+		return inspect.Logs{Containers: []string{"web"}, Container: "web"}, apierrors.NewBadRequest("container web is waiting to start")
+	}
+	return inspect.Logs{Containers: []string{"web"}, Container: "web", Text: fmt.Sprintf("%s/%s tail=%d\n", ns, pod, tail)}, nil
+}
+
+func (c *fakeCluster) Release(_ context.Context, as rest.ImpersonationConfig, ns, name string) (inspect.Release, error) {
+	c.record(as)
+	return inspect.Release{Name: name, Namespace: ns, Values: "replicas: 3\n"}, nil
+}
+
+func (c *fakeCluster) record(as rest.ImpersonationConfig) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.as = append(c.as, as)
 }
 
 func (c *fakeCluster) Graph(_ context.Context, as rest.ImpersonationConfig) (<-chan graph.Update, error) {

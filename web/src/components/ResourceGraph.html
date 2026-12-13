@@ -1,4 +1,4 @@
-<script :setup="{ graph }" lang="ts">
+<script :setup="{ graph, live }" lang="ts">
   // Draws a resource graph: ELK layout, namespace and release groups that
   // collapse, pan with drag, zoom with the wheel or the buttons, and a
   // read-only details panel for the selected node.
@@ -7,6 +7,7 @@
     await import("../lib/graph");
   const { layout } = await import("../lib/layout");
   const { ICON, shapeFor } = await import("../lib/icons");
+  const [NodeDetails] = await $importAll(["./NodeDetails.html"]);
 
   // kube-system is the cluster's plumbing: start it folded.
   let collapsed = new Set<string>([namespaceGroup("kube-system")]);
@@ -118,7 +119,6 @@
   const kindLabel = (n: ViewNode) => n.kind;
   const nodeName = (n: ViewNode) => clip(n.name, 22);
   const groupTitle = (label: string, kind: string) => `${kind} ${label}`;
-  const short = (id: string) => id.split("/").slice(1).join("/");
 </script>
 
 <div class="rg">
@@ -244,50 +244,13 @@
       </g>
     </svg>
 
-    <aside :if="selection" class="rg-panel card" aria-label="Details">
-      <div class="row spread">
-        <span class="badge" :class="selection.health"
-          ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
-            <path fill-rule="evenodd" :d="shapeFor(selection.health)" /></svg
-          >{{ selection.health }}</span
-        >
-        <button class="link icon-button" aria-label="Close details" @click="selected = ''">
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>
-        </button>
-      </div>
-      <h3>{{ selection.kind }}</h3>
-      <p class="id rg-name">{{ selection.name }}</p>
-      <dl class="rg-facts">
-        <div :if="selection.namespace">
-          <dt>Namespace</dt>
-          <dd class="id">{{ selection.namespace }}</dd>
-        </div>
-        <div :if="selection.release">
-          <dt>Release</dt>
-          <dd class="id">{{ selection.release }}</dd>
-        </div>
-        <div :if="selection.count > 1 || selection.group">
-          <dt>Objects</dt>
-          <dd>{{ selection.count }}</dd>
-        </div>
-      </dl>
-      <p
-        :if="selection.message"
-        class="alert"
-        :class="selection.health === 'unhealthy' ? 'error' : 'warn'"
-      >
-        {{ selection.message }}
-      </p>
-      <button :if="selection.group" class="secondary" @click="toggle(selection.id)">
-        Expand {{ selection.group }}
-      </button>
-      <div :if="selection.members.length > 1 && !selection.group">
-        <h3>Members</h3>
-        <ul class="rg-members">
-          <li :each="m in selection.members" :key="m" class="id">{{ short(m) }}</li>
-        </ul>
-      </div>
-    </aside>
+    <NodeDetails
+      :if="selection"
+      :node="selection"
+      :live="live"
+      @close="selected = ''"
+      @expand="toggle($event.detail)"
+    />
   </div>
 </div>
 
@@ -332,43 +295,5 @@
   }
   .rg-canvas.dragging {
     cursor: grabbing;
-  }
-  .rg-panel {
-    position: absolute;
-    top: var(--space-3);
-    right: var(--space-3);
-    width: 300px;
-    max-height: calc(100% - 2 * var(--space-3));
-    overflow: auto;
-  }
-  .rg-name {
-    margin: 0;
-    word-break: break-all;
-  }
-  .rg-facts {
-    display: grid;
-    gap: var(--space-1);
-    margin: var(--space-3) 0;
-  }
-  .rg-facts > div {
-    display: grid;
-    grid-template-columns: 6.5rem 1fr;
-    gap: var(--space-3);
-  }
-  .rg-facts dt {
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-label);
-    color: var(--fg-muted);
-    align-self: center;
-  }
-  .rg-facts dd {
-    margin: 0;
-  }
-  .rg-members {
-    margin: 0;
-    padding-left: var(--space-4);
-    font-size: var(--text-xs);
   }
 </style>

@@ -44,6 +44,9 @@ export interface ViewNode {
   count: number;
   /** IDs of the server nodes it stands for. */
   members: string[];
+  /** Hidden objects behind it (a Deployment's ReplicaSets, a replica set's
+   * owner): the details panel reads their events too. */
+  related?: string[];
   /** Set when the node is a collapsed group. */
   group?: GroupKind;
 }
@@ -114,10 +117,19 @@ export const fold = (g: Graph): View => {
     }
   }
 
+  // Objects folded into each Deployment.
+  const folded = new Map<string, string[]>();
+  for (const [from, into] of to) {
+    if (!from.startsWith("apps/ReplicaSet/")) continue;
+    folded.set(into, [...(folded.get(into) ?? []), from]);
+  }
+
   const nodes: ViewNode[] = [];
   for (const n of g.nodes) {
     if (to.has(n.id)) continue;
+    const rel = folded.get(n.id);
     nodes.push({
+      ...(rel ? { related: rel } : {}),
       id: n.id,
       kind: n.kind,
       name: n.name,
@@ -142,6 +154,7 @@ export const fold = (g: Graph): View => {
       message: bad ? `${bad.name}: ${bad.message}` : undefined,
       count: pods.length,
       members: pods.map((p) => p.id),
+      related: [owner.id, ...(folded.get(owner.id) ?? [])],
     });
   }
   nodes.sort((a, b) => a.id.localeCompare(b.id));

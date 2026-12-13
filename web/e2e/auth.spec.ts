@@ -49,6 +49,13 @@ test("the setup link makes the first owner and registers a passkey", async () =>
   if (env.realCluster) {
     await expect(owner.locator(".g-node").first()).toBeVisible();
     await expect(owner.getByRole("status")).toHaveText("live");
+    // The details panel reads events from the cluster, as the user.
+    await owner.locator(".g-node").first().click();
+    const details = owner.getByRole("complementary", { name: "Details" });
+    await details.getByRole("tab", { name: "Events" }).click();
+    await expect(details.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    await expect(details.getByRole("alert")).toHaveCount(0);
+    await details.getByRole("button", { name: "Close details" }).click();
   } else {
     await expect(owner.getByRole("alert")).toContainText("cluster watch failed");
   }

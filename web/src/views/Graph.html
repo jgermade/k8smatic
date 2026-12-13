@@ -54,7 +54,7 @@
     Not shown (no permission, or not served by this cluster): {{ missing.join(", ") }}
   </p>
   <p :if="!graph && !error" class="muted">Reading the cluster...</p>
-  <ResourceGraph :if="graph" :graph />
+  <ResourceGraph :if="graph" :graph :live="true" />
 </section>
 
 <style>

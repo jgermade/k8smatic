@@ -22,6 +22,11 @@ describe("fold", () => {
     expect(pods).toMatchObject({ kind: "Pod", name: "web", count: 3, health: "progressing" });
     expect(pods.message).toContain("web-5d8f-c");
     expect(countLabel(pods)).toBe("3 pods");
+    // Its events also come from the owner and the hidden ReplicaSet.
+    expect(pods.related).toEqual(["apps/Deployment/shop/web", "apps/ReplicaSet/shop/web-5d8f"]);
+    expect(v.nodes.find((n) => n.id === "apps/Deployment/shop/web")!.related).toEqual([
+      "apps/ReplicaSet/shop/web-5d8f",
+    ]);
     expect(v.edges).toContainEqual({
       from: "apps/Deployment/shop/web",
       to: "pods:apps/Deployment/shop/web",

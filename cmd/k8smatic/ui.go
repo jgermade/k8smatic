@@ -21,6 +21,7 @@ import (
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
+	"github.com/jgermade/k8smatic/internal/inspect"
 	"github.com/jgermade/k8smatic/internal/server"
 	"github.com/jgermade/k8smatic/internal/stack"
 	"github.com/jgermade/k8smatic/internal/status"
@@ -228,6 +229,34 @@ func (c *uiCluster) Status(ctx context.Context, as rest.ImpersonationConfig) (st
 		return status.Report{}, err
 	}
 	return status.Get(ctx, cl, c.stack)
+}
+
+func (c *uiCluster) Events(ctx context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return nil, err
+	}
+	return inspect.Events(ctx, cl.Kube, refs, 100)
+}
+
+func (c *uiCluster) Logs(ctx context.Context, as rest.ImpersonationConfig, namespace, pod, container string, tail int64) (inspect.Logs, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return inspect.Logs{}, err
+	}
+	return inspect.PodLogs(ctx, cl.Kube, namespace, pod, container, tail)
+}
+
+func (c *uiCluster) Release(_ context.Context, as rest.ImpersonationConfig, namespace, name string) (inspect.Release, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return inspect.Release{}, err
+	}
+	cfg, err := cl.Helm(namespace)
+	if err != nil {
+		return inspect.Release{}, err
+	}
+	return inspect.ReleaseInfo(cfg, name)
 }
 
 // Graph subscribes to the identity's graph watch. The watch keeps running for
