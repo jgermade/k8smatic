@@ -175,7 +175,9 @@ Apply internals:
   for manual use. It is pinned to the SDK version in go.mod (a test enforces it) and
   its tarball sha256 is compiled in. `/var/lib/k8smatic/helm-cli` records that
   k8smatic installed it, so later inits keep it updated and `uninstall --local`
-  removes it. A helm installed some other way is never touched.
+  removes it. A helm installed some other way, found anywhere in the PATH (package
+  manager, snap, `/usr/local/bin`), is never touched. Nothing is installed next to it,
+  so it is never shadowed, and setup.sh does not offer the CLI.
 
 ## Web access and auth
 

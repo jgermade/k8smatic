@@ -97,9 +97,9 @@ func Uninstall(ctx context.Context, r remote.Runner, opts UninstallOptions) ([]s
 	case own == K3sInstalled && opts.RemoveK3s:
 		actions = append(actions, action{"remove k3s and its data", removeScript})
 	}
-	if marker, _, err := helmState(ctx, h); err != nil {
+	if hs, err := helmState(ctx, h); err != nil {
 		return nil, err
-	} else if marker != "" {
+	} else if hs.marker != "" {
 		actions = append(actions, action{"remove the helm CLI k8smatic installed",
 			"rm -f " + helmcli.BinaryPath + " " + helmcli.MarkerPath})
 	}

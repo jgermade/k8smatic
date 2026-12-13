@@ -11,19 +11,32 @@ import (
 
 func TestInitHelmCLI(t *testing.T) {
 	const want = "install the helm CLI " + helmcli.Version + " (sha256 verified)"
+	// helm state: marker, `command -v helm`, its version, whether /usr/local/bin/helm exists.
+	state := func(marker, path, version string, ours bool) string {
+		p := ""
+		if ours {
+			p = "present\n"
+		}
+		return marker + "\n--k8smatic-helm--\n" + path + "\n--k8smatic-helm--\n" + version + "\n--k8smatic-helm--\n" + p
+	}
 	cases := []struct {
 		name    string
-		helm    string // marker, separator, presence
+		helm    string
 		opt     bool
 		install bool
 		says    string
 	}{
-		{"not asked", "--k8smatic-helm--\n", false, false, ""},
-		{"asked, none there", "--k8smatic-helm--\n", true, true, ""},
-		{"asked, someone else's helm", "--k8smatic-helm--\npresent\n", true, false, "did not install"},
-		{"ours, current", helmcli.Version + "\n--k8smatic-helm--\npresent\n", false, false, ""},
-		{"ours, older: kept updated", "v4.0.0\n--k8smatic-helm--\npresent\n", false, true, ""},
-		{"ours, deleted by hand", helmcli.Version + "\n--k8smatic-helm--\n", true, true, ""},
+		{"not asked", state("", "", "", false), false, false, ""},
+		{"asked, none there", state("", "", "", false), true, true, ""},
+		{"asked, someone else's in /usr/local/bin", state("", helmcli.BinaryPath, "v3.19.0+g3d8990f", true), true, false,
+			"helm v3.19.0+g3d8990f is already installed at /usr/local/bin/helm (not by k8smatic)"},
+		{"asked, a package manager's helm elsewhere", state("", "/usr/bin/helm", "v3.17.1", false), true, false,
+			"at /usr/bin/helm (not by k8smatic)"},
+		{"asked, a snap", state("", "/snap/bin/helm", "", false), true, false, "of unknown version is already installed at /snap/bin/helm"},
+		{"ours, current", state(helmcli.Version, helmcli.BinaryPath, helmcli.Version, true), false, false, ""},
+		{"ours, older: kept updated", state("v4.0.0", helmcli.BinaryPath, "v4.0.0", true), false, true, ""},
+		{"ours, deleted by hand", state(helmcli.Version, "", "", false), true, true, ""},
+		{"ours, shadowed", state(helmcli.Version, "/opt/bin/helm", "v3", true), false, false, "comes before"},
 	}
 	for _, c := range cases {
 		h := newFakeHost()
@@ -58,7 +71,7 @@ func TestInitHelmCLI(t *testing.T) {
 func TestUninstallHelmCLI(t *testing.T) {
 	h := newFakeHost()
 	h.state = upToDate()
-	h.helm = helmcli.Version + "\n--k8smatic-helm--\npresent\n"
+	h.helm = helmcli.Version + "\n--k8smatic-helm--\n" + helmcli.BinaryPath + "\n--k8smatic-helm--\n\n--k8smatic-helm--\npresent\n"
 	done, err := Uninstall(context.Background(), h, UninstallOptions{})
 	if err != nil || len(done) != 1 || !h.ran("rm -f "+helmcli.BinaryPath+" "+helmcli.MarkerPath) {
 		t.Errorf("ours: %q %v", done, err)
@@ -66,7 +79,7 @@ func TestUninstallHelmCLI(t *testing.T) {
 
 	h = newFakeHost()
 	h.state = upToDate()
-	h.helm = "--k8smatic-helm--\npresent\n"
+	h.helm = "\n--k8smatic-helm--\n/usr/bin/helm\n--k8smatic-helm--\nv3.17.1\n--k8smatic-helm--\n"
 	if done, err := Uninstall(context.Background(), h, UninstallOptions{}); err != nil || len(done) != 0 {
 		t.Errorf("someone else's helm: %q %v", done, err)
 	}

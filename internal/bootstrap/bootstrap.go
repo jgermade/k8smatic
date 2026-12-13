@@ -598,31 +598,66 @@ func dedup(items []string) []string {
 	return out
 }
 
-// helmState reads which helm CLI the host has: the version k8smatic recorded
-// when it installed one ("" if it did not), and whether any helm exists.
-func helmState(ctx context.Context, h host) (marker string, present bool, err error) {
-	out, err := h.run(ctx, "cat "+helmcli.MarkerPath+" 2>/dev/null; echo '--k8smatic-helm--'; "+
+// helmCLIState is what the host has of the helm CLI.
+type helmCLIState struct {
+	marker  string // version k8smatic recorded when it installed it; "" if it did not
+	path    string // `command -v helm`: the helm that runs, wherever it is
+	version string // its `helm version --short`
+	ours    bool   // helmcli.BinaryPath exists
+}
+
+// helmState reads the helm CLI state. It looks for helm in the whole PATH, so
+// a helm from a package manager or snap is found too.
+func helmState(ctx context.Context, h host) (helmCLIState, error) {
+	const sep = "echo '--k8smatic-helm--'; "
+	out, err := h.run(ctx, "cat "+helmcli.MarkerPath+" 2>/dev/null; "+sep+
+		"command -v helm 2>/dev/null; "+sep+
+		"helm version --short 2>/dev/null | head -n 1; "+sep+
 		"test -e "+helmcli.BinaryPath+" && echo present; true")
 	if err != nil {
-		return "", false, fmt.Errorf("reading the helm CLI state: %w", err)
+		return helmCLIState{}, fmt.Errorf("reading the helm CLI state: %w", err)
 	}
-	m, rest, _ := strings.Cut(out, "--k8smatic-helm--")
-	return strings.TrimSpace(m), strings.TrimSpace(rest) == "present", nil
+	parts := strings.Split(out, "--k8smatic-helm--")
+	for len(parts) < 4 {
+		parts = append(parts, "")
+	}
+	return helmCLIState{
+		marker:  strings.TrimSpace(parts[0]),
+		path:    strings.TrimSpace(parts[1]),
+		version: strings.TrimSpace(parts[2]),
+		ours:    strings.TrimSpace(parts[3]) == "present",
+	}, nil
 }
 
 // planHelmCLI returns the step that installs or updates the helm CLI, or nil.
+// A helm k8smatic installed (marker present) is kept at the pinned version;
+// any other helm, wherever it is, is left alone and nothing is installed
+// next to it, so it is never shadowed in the PATH.
 func planHelmCLI(ctx context.Context, h host, facts preflight.Facts, want bool, out io.Writer) (*step, error) {
-	marker, present, err := helmState(ctx, h)
+	st, err := helmState(ctx, h)
 	if err != nil {
 		return nil, err
 	}
+	mine := st.marker != ""
 	switch {
-	case !want && marker == "":
+	case !mine && !want:
 		return nil, nil
-	case marker == helmcli.Version && present:
+	case !mine && (st.path != "" || st.ours):
+		where := st.path
+		if where == "" {
+			where = helmcli.BinaryPath
+		}
+		version := st.version
+		if version == "" {
+			version = "of unknown version"
+		}
+		fmt.Fprintf(out, "helm %s is already installed at %s (not by k8smatic): leaving it as is. "+
+			"It works with k8smatic's releases.\n", version, where)
 		return nil, nil
-	case present && marker == "":
-		fmt.Fprintf(out, "A helm CLI that k8smatic did not install is at %s: leaving it as is.\n", helmcli.BinaryPath)
+	case mine && st.path != "" && st.path != helmcli.BinaryPath:
+		fmt.Fprintf(out, "Note: %s comes before k8smatic's %s in the PATH.\n", st.path, helmcli.BinaryPath)
+	}
+	if mine && st.marker == helmcli.Version && st.ours {
 		return nil, nil
 	}
 	a, err := helmcli.For(facts["arch"])

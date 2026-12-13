@@ -148,6 +148,17 @@ run_k8smatic() {
 # ask_helm_cli: sets helm_cli to 1 when the helm CLI should be installed.
 ask_helm_cli() {
   helm_cli="${K8SMATIC_HELM_CLI:-}"
+  if [ -e /var/lib/k8smatic/helm-cli ]; then
+    helm_cli=1 # installed by k8smatic before: init keeps it updated
+    return
+  fi
+  if existing="$(command -v helm 2>/dev/null)"; then
+    info ""
+    info "helm $(helm version --short 2>/dev/null || true) is already installed at $existing."
+    info "k8smatic leaves it as is; it works with the releases k8smatic manages."
+    helm_cli=0
+    return
+  fi
   if [ -z "$helm_cli" ]; then
     [ -r "$TTY" ] || fail "no terminal to ask about the helm CLI: set K8SMATIC_HELM_CLI"
     info ""

@@ -96,6 +96,16 @@ check "no terminal, no helm answer: refused" fails setup K8SMATIC_ACTION=reinsta
 check "uninstall removing k3s" setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=1
 check "uninstall passes --remove-k3s" logged "uninstall --local --remove-k3s"
 
+# A helm already on the PATH is never replaced, and nothing is asked about it.
+mkdir -p "$W/otherbin"
+printf '#!/bin/sh\necho v3.19.0\n' >"$W/otherbin/helm"
+chmod +x "$W/otherbin/helm"
+: >"$W/log"
+check "install with an existing helm" setup PATH="$W/otherbin:$PATH" K8SMATIC_ACTION=install K8SMATIC_DOMAIN=none K8SMATIC_YES=1
+check "no --helm-cli next to an existing helm" logged "init --local --take-over-k3s --yes"
+check "it says helm stays" grep -q "helm v3.19.0 is already installed at $W/otherbin/helm" "$W/out"
+setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=0 || true
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures setup.sh test(s) failed; last output:"
   cat "$W/out"
