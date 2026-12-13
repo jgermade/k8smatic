@@ -154,6 +154,12 @@ Apply internals:
   releases), `--json` for tools; exit 0 no changes, 1 changes, 2 error. Volatile
   metadata and `status` are ignored. Secret `data`/`stringData` values are never
   printed: they show as `(hidden)` or `(hidden, changed)`.
+- `k8smatic rollback <namespace/name>` (decided 2026-12-13) is a temporary emergency
+  fix: Helm's rollback restores the old revision's labels, digest included, so the
+  next apply returns the release to the stack file (the command warns). Default
+  target: the last good (deployed/superseded) revision before the current one;
+  `--to N` picks one, `--list` shows the history. Only releases of the stack, and only
+  revisions made by it: the next apply would refuse any other.
 - Server-side apply semantics: a field another manager added that the chart does not
   set (an extra label, an annotation) is kept by apply, so diff does not report it.
 - YAML is parsed as YAML 1.1 (sigs.k8s.io/yaml): unquoted `y`, `n`, `no`, `on`... are

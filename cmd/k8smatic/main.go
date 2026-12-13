@@ -20,7 +20,8 @@ Commands:
   preflight   Check whether a host is ready for k3s (read-only)
   init        Install or update k3s on a host (idempotent)
   diff        Show what apply would change, object by object (dry run)
-  apply       Install or upgrade the releases of a stack file
+  apply       Install, upgrade or repair the releases of a stack file
+  rollback    Put a release back to an earlier revision (until the next apply)
   install     Deploy the web UI into the cluster, or update it
   uninstall   Remove the in-cluster web UI (and undo init --local)
   status      Show nodes and releases with their health
@@ -52,6 +53,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runDiff(ctx, args[1:], stdout, stderr)
 	case "apply":
 		return runApply(ctx, args[1:], stdout, stderr)
+	case "rollback":
+		return runRollback(ctx, args[1:], stdout, stderr)
 	case "status":
 		return runStatus(ctx, args[1:], stdout, stderr)
 	case "ui":
