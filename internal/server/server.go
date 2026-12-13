@@ -78,6 +78,16 @@ type Options struct {
 	// Secure marks the cookie Secure; set it when served over HTTPS.
 	Secure bool
 	Logger *slog.Logger
+	// SetupSMTP prefills the setup form's mail server while there is no owner
+	// (`make up` points it at Mailpit). Never a password.
+	SetupSMTP *SetupSMTP
+}
+
+// SetupSMTP is a suggested mail server for the setup form.
+type SetupSMTP struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Security string `json:"security"`
 }
 
 // Server serves the API and the UI.

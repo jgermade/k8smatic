@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -164,12 +165,23 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Serving the web UI from %s (%s, development only).\n", dir, web.DevDirEnv)
 		ui = web.DirHandler(dir)
 	}
+	var setupSMTP *server.SetupSMTP
+	if hp := os.Getenv(web.DevSMTPEnv); hp != "" {
+		host, port, err := net.SplitHostPort(hp)
+		p, perr := strconv.Atoi(port)
+		if err != nil || perr != nil {
+			fmt.Fprintf(stderr, "error: %s=%q must be host:port\n", web.DevSMTPEnv, hp)
+			return 2
+		}
+		setupSMTP = &server.SetupSMTP{Host: host, Port: p, Security: "none"}
+	}
 	handler := server.New(server.Options{
-		Auth:    svc,
-		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stacks: source, log: log},
-		UI:      ui,
-		Hosts:   []string{addr, net.JoinHostPort("localhost", portOf(addr))},
-		Logger:  log,
+		SetupSMTP: setupSMTP,
+		Auth:      svc,
+		Cluster:   &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stacks: source, log: log},
+		UI:        ui,
+		Hosts:     []string{addr, net.JoinHostPort("localhost", portOf(addr))},
+		Logger:    log,
 	})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 

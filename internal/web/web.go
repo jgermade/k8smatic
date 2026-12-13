@@ -39,6 +39,11 @@ func Handler() http.Handler {
 // `k8smatic ui` reads it; the in-cluster server always uses the embedded UI.
 const DevDirEnv = "K8SMATIC_DEV_WEB_DIR"
 
+// DevSMTPEnv is a mail server ("host:port", no TLS) to prefill in the setup
+// form, for local development (`make up` sets it to Mailpit). Only `k8smatic
+// ui` reads it.
+const DevSMTPEnv = "K8SMATIC_DEV_SMTP"
+
 // DirHandler serves a built UI from a directory on disk.
 func DirHandler(dir string) http.Handler { return handler(os.DirFS(dir)) }
 

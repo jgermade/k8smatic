@@ -50,12 +50,16 @@ func Impersonation(u auth.User) rest.ImpersonationConfig {
 }
 
 type stateResponse struct {
-	SetupRequired bool      `json:"setupRequired"`
-	User          *UserView `json:"user"`
+	SetupRequired bool       `json:"setupRequired"`
+	User          *UserView  `json:"user"`
+	SetupSMTP     *SetupSMTP `json:"setupSmtp,omitempty"`
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	resp := stateResponse{SetupRequired: s.opts.Auth.SetupRequired()}
+	if resp.SetupRequired {
+		resp.SetupSMTP = s.opts.SetupSMTP
+	}
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		if u, ok := s.opts.Auth.Session(c.Value); ok {
 			v := view(u)

@@ -496,6 +496,10 @@ Security invariants:
   placeholder, like the E2E: the UI would create the `k8smatic:*` bindings in a real
   cluster, so it is never the default kubeconfig). Dev users persist in `.tmp/dev/`.
   Ports: `UI_PORT`, `UI_SMTP_PORT`, `UI_MAIL_PORT`. Go changes need a restart.
+  It also sets `K8SMATIC_DEV_SMTP=127.0.0.1:<smtp port>` (read only by `ui`):
+  `GET /api/state` then carries `setupSmtp` (host, port, security none; never a
+  password) while setup is pending, and the setup form starts with Mailpit filled
+  in. Nothing is saved from it: setup still confirms the server with a code.
 - jq79 loads components outside the module graph, so `web/watch-sources.js` (plain
   JS: the project has no Node types) adds every `src/` and `styleguide/` file to the
   build watcher; without it, edits to `.html` components would not rebuild.

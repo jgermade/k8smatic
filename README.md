@@ -75,8 +75,8 @@ make help      # every target
 
 `make up` rebuilds the web UI on every change (refresh the browser); restart it after
 Go changes. Its users live in `.tmp/dev/` (delete it to see setup again). The first
-run prints a setup link; for the mail server use host `127.0.0.1`, port `1025`,
-security "None".
+run prints a setup link; its form comes prefilled with the local Mailpit, so it needs
+only an email (read the code at `http://localhost:8025`).
 
 Licensed under [Apache-2.0](LICENSE). Security reports: see [`SECURITY.md`](SECURITY.md).
 

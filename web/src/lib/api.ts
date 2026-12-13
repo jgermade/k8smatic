@@ -26,6 +26,8 @@ export interface User {
 export interface AppState {
   setupRequired: boolean;
   user: User | null;
+  /** A mail server to prefill in setup (local development: Mailpit). */
+  setupSmtp?: { host: string; port: number; security: string };
 }
 
 export interface SMTPSettings {

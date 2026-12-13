@@ -1,4 +1,4 @@
-<script :setup lang="ts">
+<script :setup="{ suggested }" lang="ts">
   import type { User } from "../lib/api";
   const [SmtpFields] = await $importAll(["../components/SmtpFields.html"]);
   const { api, errorMessage, setupTokenFromHash } = await import("../lib/api");
@@ -10,6 +10,9 @@
   let token = setupTokenFromHash(location.hash);
   let email = "";
   let smtp = { host: "", port: 587, username: "", password: "", from: "", security: "starttls" };
+  // `make up` suggests its Mailpit, so local setup needs only an email.
+  const prefilled = !!suggested;
+  if (suggested) smtp = { ...smtp, ...suggested };
   const setSmtp = (e: { key: string; value: string }) => (smtp = { ...smtp, [e.key]: e.value });
   let setupId = "";
   let code = "";
@@ -104,6 +107,10 @@
         :value="email"
         @input="email = $event.target.value"
     /></label>
+    <p :if="prefilled" class="alert notice">
+      The mail server is prefilled with the local one this UI was started with (Mailpit, for
+      development): enter any email and read the code there.
+    </p>
     <SmtpFields :smtp="smtp" @update="setSmtp($event.detail)" />
     <button :disabled="busy">{{ busy ? "Sending code..." : "Send code" }}</button>
   </form>

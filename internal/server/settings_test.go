@@ -71,3 +71,22 @@ func TestSMTPSettingsAPI(t *testing.T) {
 		t.Fatalf("audit = %+v", ev)
 	}
 }
+
+func TestSetupSMTPSuggestion(t *testing.T) {
+	h := newHarness(t)
+	suggested := &SetupSMTP{Host: "127.0.0.1", Port: 1025, Security: "none"}
+	h.srv.Config.Handler = New(Options{Auth: h.svc, Cluster: h.cluster, SetupSMTP: suggested})
+	c := h.client()
+	var st struct {
+		SetupRequired bool       `json:"setupRequired"`
+		SetupSMTP     *SetupSMTP `json:"setupSmtp"`
+	}
+	if code := c.do("GET", "/api/state", nil, &st); code != 200 || !st.SetupRequired || st.SetupSMTP == nil || *st.SetupSMTP != *suggested {
+		t.Fatalf("during setup: %d %+v", code, st)
+	}
+	h.setup(c, "o@example.com")
+	st.SetupSMTP = nil
+	if code := h.client().do("GET", "/api/state", nil, &st); code != 200 || st.SetupRequired || st.SetupSMTP != nil {
+		t.Fatalf("after setup: %d %+v", code, st)
+	}
+}

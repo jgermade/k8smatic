@@ -14,6 +14,7 @@
   ]);
 
   let setupRequired = false;
+  let setupSmtp: AppState["setupSmtp"] = undefined;
   let user: User | null = null;
   let view = "graph";
   let loadError = "";
@@ -23,6 +24,7 @@
     try {
       const st = await api<AppState>("GET", "state");
       setupRequired = st.setupRequired;
+      setupSmtp = st.setupSmtp;
       user = st.user;
       loadError = "";
     } catch (err) {
@@ -80,7 +82,11 @@
   <p :if="loadError" class="error card narrow" role="alert">
     Cannot reach k8smatic: {{ loadError }}
   </p>
-  <Setup :elseif="ready && setupRequired && !user" @signed-in="signedIn($event.detail)" />
+  <Setup
+    :elseif="ready && setupRequired && !user"
+    :suggested="setupSmtp"
+    @signed-in="signedIn($event.detail)"
+  />
   <Login :elseif="ready && !user" @signed-in="signedIn($event.detail)" />
   <GraphView :elseif="user && view === 'graph'" @ended="load" />
   <StackView :elseif="user && view === 'stack'" />

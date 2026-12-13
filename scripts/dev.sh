@@ -76,9 +76,9 @@ fi
 
 step "Starting the UI on http://localhost:$ui_port (Ctrl-C stops everything)"
 echo "Mail (sign-in codes): http://localhost:$mail_port"
-echo "SMTP for setup: host 127.0.0.1, port $smtp_port, security None, no username"
+echo "The setup form comes prefilled with this Mailpit: enter any email."
 # HOME and XDG_* keep the dev users, audit log and caches out of your own.
 HOME="$dev/home" XDG_CONFIG_HOME="$dev/home/.config" XDG_CACHE_HOME="$dev/home/.cache" \
-	K8SMATIC_DEV_WEB_DIR="$root/internal/web/dist" \
+	K8SMATIC_DEV_WEB_DIR="$root/internal/web/dist" K8SMATIC_DEV_SMTP="127.0.0.1:$smtp_port" \
 	bin/k8smatic ui "$@" &
 wait $!
