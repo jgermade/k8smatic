@@ -61,6 +61,9 @@ already exist; k8smatic should interoperate, not duplicate them.
    release workflow (GitHub release + GHCR image), pulled forward from M5 (see
    `RECORD/2026-12-13.in-cluster-setup`).
 5. **M4 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
+   Done 2026-12-13 (`RECORD/2026-12-13.m4-actions`), ahead of the first release.
+   Open: the in-cluster UI has no stack file, so compare / apply / rollback work only
+   with `k8smatic ui -f stack.yaml` for now.
 6. **M5 — 0.1 release:** docs; packaging and the install script moved to M3.
 
 Details per milestone in [milestones.md](./milestones.md).
@@ -85,10 +88,11 @@ gantt
     In-cluster deployment, setup.sh, releases :done, m3d, 2026-12-13, 1d
     First release + real server check :active, m3r, 2026-12-14, 3d
     section M4 Actions
-    diff / upgrade / rollback     :m4a, after m3r, 10d
-    Visual diff in graph          :m4b, after m4a, 10d
+    diff / upgrade / rollback     :done, m4a, 2026-12-13, 1d
+    Visual diff in graph          :done, m4b, 2026-12-13, 1d
+    Node actions, apply in the UI :done, m4c, 2026-12-13, 1d
     section M5 Release
-    Docs, packaging               :m5, after m4b, 7d
+    Docs, packaging               :m5, after m3r, 7d
 ```
 
 ## Risks
