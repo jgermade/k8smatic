@@ -27,12 +27,19 @@ type Options struct {
 	Host string
 	// TLSSANs are extra names for the API server certificate.
 	TLSSANs []string
-	// K3sVersion is a pinned version; default k3s.DefaultVersion.
+	// K3sVersion is a pinned version. Empty means the installed version for
+	// an adopted k3s and k3s.DefaultVersion otherwise.
 	K3sVersion string
 	// UpstreamDNS replaces the host's resolv.conf for CoreDNS. Required when
 	// the host only lists a local resolver.
 	UpstreamDNS []string
-	// Confirm is asked before firewall changes; nil or false aborts them.
+	// TakeOver adopts a k3s that k8smatic did not install without asking.
+	// Without it Init shows what it found and what it would change, and asks
+	// Confirm. Adopting keeps the k3s settings, its version and the bundled
+	// Traefik; k8smatic writes its own unit and config holding them.
+	TakeOver bool
+	// Confirm is asked before adopting a k3s and before firewall changes;
+	// nil or false aborts them.
 	Confirm func(prompt string) bool
 	// Out receives progress messages.
 	Out io.Writer
@@ -47,6 +54,32 @@ var ErrNotReady = errors.New("host is not ready for k3s: see the preflight repor
 
 // ErrAborted means the user declined a confirmation.
 var ErrAborted = errors.New("aborted: firewall changes were not confirmed")
+
+// ErrForeignK3s means the host runs a k3s that k8smatic did not install.
+var ErrForeignK3s = errors.New("this host already runs a k3s that k8smatic did not install")
+
+// ForeignError is ErrForeignK3s with the changes Init would have made.
+type ForeignError struct {
+	Changes []string
+}
+
+func (e *ForeignError) Error() string {
+	return ErrForeignK3s.Error() + " and adopting it was not confirmed. " +
+		"Adopting keeps its settings, version and bundled Traefik; init would:\n  - " +
+		strings.Join(e.Changes, "\n  - ") +
+		"\nPass --take-over-k3s to adopt it without asking, or leave the host alone and use " +
+		"`k8smatic ui` and `k8smatic apply` with --kubeconfig."
+}
+
+func (e *ForeignError) Unwrap() error { return ErrForeignK3s }
+
+// foreign reports whether the host has a k3s without k8smatic's marker in
+// its unit or config.
+func (st state) foreign() bool {
+	present := st.binarySHA != "" || st.unit != "" || st.active
+	managed := strings.Contains(st.unit, k3s.ManagedMarker) || strings.Contains(st.config, k3s.ManagedMarker)
+	return present && !managed
+}
 
 // Result is what Init produced.
 type Result struct {
@@ -159,9 +192,10 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 	out := opts.Out
 	res := Result{}
 
-	release, err := k3s.Lookup(opts.K3sVersion)
-	if err != nil {
-		return res, err
+	if opts.K3sVersion != "" {
+		if _, err := k3s.Lookup(opts.K3sVersion); err != nil {
+			return res, err
+		}
 	}
 
 	fmt.Fprintln(out, "Running preflight checks...")
@@ -173,10 +207,6 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 	if res.Report.Failed() {
 		return res, ErrNotReady
 	}
-	artifact, err := release.Artifact(facts["arch"])
-	if err != nil {
-		return res, err
-	}
 	if facts.LoopbackResolver() && len(opts.UpstreamDNS) == 0 {
 		return res, fmt.Errorf("the host only uses a local DNS resolver (%s), which would make CoreDNS loop: "+
 			"pass --upstream-dns with the servers it should forward to", strings.Join(facts.List("nameservers"), ", "))
@@ -187,7 +217,39 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	steps := plan(h, facts, st, opts, artifact)
+	foreign := st.foreign()
+	var adopted *k3s.Adopted
+	if foreign || strings.Contains(st.config, k3s.AdoptedMarker) {
+		a, err := k3s.Adopt(st.config, st.unit)
+		if err != nil {
+			return res, fmt.Errorf("cannot adopt the installed k3s: %w", err)
+		}
+		adopted = &a
+	}
+	version, installed, err := pickVersion(ctx, h, facts["arch"], st, opts.K3sVersion, adopted != nil)
+	if err != nil {
+		return res, err
+	}
+	release, err := k3s.Lookup(version)
+	if err != nil {
+		return res, err
+	}
+	artifact, err := release.Artifact(facts["arch"])
+	if err != nil {
+		return res, err
+	}
+	opts.K3sVersion = version
+
+	steps := plan(h, facts, st, opts, artifact, adopted)
+	if foreign && !opts.TakeOver {
+		var changes []string
+		for _, s := range steps {
+			changes = append(changes, s.desc)
+		}
+		if opts.Confirm == nil || !opts.Confirm(adoptPrompt(installed, *adopted, changes)) {
+			return res, &ForeignError{Changes: changes}
+		}
+	}
 
 	var firewall []string
 	for _, s := range steps {
@@ -215,11 +277,15 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 	if err := ensureService(ctx, h, st, restart, out, &res); err != nil {
 		return res, err
 	}
-	if err := waitReady(ctx, h, opts); err != nil {
+	kubeconfigPath := k3s.KubeconfigPath
+	if adopted != nil {
+		kubeconfigPath = adopted.KubeconfigPath()
+	}
+	if err := waitReady(ctx, h, opts, kubeconfigPath); err != nil {
 		return res, err
 	}
 
-	raw, err := h.run(ctx, "cat "+k3s.KubeconfigPath)
+	raw, err := h.run(ctx, "cat "+shellQuote(kubeconfigPath))
 	if err != nil {
 		return res, fmt.Errorf("reading kubeconfig: %w", err)
 	}
@@ -231,9 +297,6 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 }
 
 func (o *Options) defaults() {
-	if o.K3sVersion == "" {
-		o.K3sVersion = k3s.DefaultVersion
-	}
 	if o.Out == nil {
 		o.Out = io.Discard
 	}
@@ -246,12 +309,16 @@ func (o *Options) defaults() {
 }
 
 // plan lists the steps whose result is not already in place.
-func plan(h host, facts preflight.Facts, st state, opts Options, artifact k3s.Artifact) []step {
+func plan(h host, facts preflight.Facts, st state, opts Options, artifact k3s.Artifact, adopted *k3s.Adopted) []step {
 	var steps []step
 
 	steps = append(steps, firewallSteps(h, facts)...)
 
-	cfg := k3s.Config{TLSSANs: append([]string{opts.Host}, opts.TLSSANs...)}
+	cfg := k3s.Config{TLSSANs: append([]string{opts.Host}, opts.TLSSANs...), Adopted: adopted}
+	if adopted != nil {
+		cfg.TLSSANs = dedup(append(cfg.TLSSANs, adopted.TLSSANs...))
+		cfg.ResolvConf = adopted.ResolvConf
+	}
 	if len(opts.UpstreamDNS) > 0 {
 		cfg.ResolvConf = k3s.ResolvConfPath
 		resolv := k3s.ResolvConf(opts.UpstreamDNS)
@@ -384,12 +451,16 @@ func ensureService(ctx context.Context, h host, st state, changed bool, out io.W
 
 // waitReady polls the API server until it reports ready, then waits for the
 // node to become Ready.
-func waitReady(ctx context.Context, h host, opts Options) error {
+func waitReady(ctx context.Context, h host, opts Options, kubeconfig string) error {
+	kubectl := k3s.BinaryPath + " kubectl"
+	if kubeconfig != k3s.KubeconfigPath {
+		kubectl += " --kubeconfig " + shellQuote(kubeconfig)
+	}
 	fmt.Fprintln(opts.Out, "Waiting for the API server...")
 	ctx, cancel := context.WithTimeout(ctx, opts.ReadyTimeout)
 	defer cancel()
 	for {
-		out, err := h.run(ctx, k3s.BinaryPath+" kubectl get --raw=/readyz 2>/dev/null")
+		out, err := h.run(ctx, kubectl+" get --raw=/readyz 2>/dev/null")
 		if err == nil && strings.TrimSpace(out) == "ok" {
 			break
 		}
@@ -399,7 +470,7 @@ func waitReady(ctx context.Context, h host, opts Options) error {
 		case <-time.After(opts.PollInterval):
 		}
 	}
-	if _, err := h.run(ctx, k3s.BinaryPath+" kubectl wait --for=condition=Ready nodes --all --timeout=120s"); err != nil {
+	if _, err := h.run(ctx, kubectl+" wait --for=condition=Ready nodes --all --timeout=120s"); err != nil {
 		return fmt.Errorf("waiting for the node to be Ready: %w", err)
 	}
 	fmt.Fprintln(opts.Out, "k3s is ready.")
@@ -409,4 +480,89 @@ func waitReady(ctx context.Context, h host, opts Options) error {
 // shellQuote quotes s for POSIX sh.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// pickVersion decides which k3s version to install and reports the
+// installed one ("" when there is none or it is unknown). An adopted k3s
+// keeps its version unless one is requested; changes must be upgrades of at
+// most one minor.
+func pickVersion(ctx context.Context, h host, arch string, st state, requested string, adopted bool) (version, installed string, err error) {
+	pinned := false
+	if r, ok := k3s.ReleaseFor(arch, st.binarySHA); ok {
+		installed, pinned = r.Version, true
+	} else if st.binarySHA != "" {
+		out, _ := h.run(ctx, k3s.BinaryPath+" --version 2>/dev/null | head -n1")
+		if v, ok := k3s.ParseVersion(out); ok {
+			installed = fmt.Sprintf("v%d.%d.%d", v.Major, v.Minor, v.Patch)
+		}
+	}
+	switch {
+	case requested != "":
+		version = requested
+	case !adopted:
+		version = k3s.DefaultVersion
+	case st.binarySHA == "":
+		return "", installed, fmt.Errorf("no k3s binary at %s: k8smatic can only adopt a k3s installed there", k3s.BinaryPath)
+	case !pinned:
+		shown := installed
+		if shown == "" {
+			shown = "unknown version"
+		}
+		return "", installed, fmt.Errorf("the installed k3s (%s) is not a build this k8smatic pins (%s): "+
+			"pass --k3s-version with one of them to upgrade it, or upgrade k3s to one of them first",
+			shown, strings.Join(k3s.Versions(), ", "))
+	default:
+		version = installed
+	}
+	if st.binarySHA != "" && version != installed {
+		switch {
+		case installed != "":
+			if err := k3s.CheckUpgrade(installed, version); err != nil {
+				return "", installed, err
+			}
+		case adopted:
+			return "", installed, fmt.Errorf("cannot tell which k3s version is installed at %s, "+
+				"so k8smatic cannot check that %s is a safe upgrade", k3s.BinaryPath, version)
+		}
+	}
+	return version, installed, nil
+}
+
+// adoptPrompt explains what adopting a foreign k3s keeps and changes.
+func adoptPrompt(installed string, a k3s.Adopted, changes []string) string {
+	var b strings.Builder
+	b.WriteString("This host already runs a k3s that k8smatic did not install")
+	if installed != "" {
+		b.WriteString(" (" + installed + ")")
+	}
+	b.WriteString(".\nk8smatic can adopt it and keep its settings:\n")
+	kept := a.Summary()
+	if len(a.TLSSANs) > 0 {
+		kept = append(kept, "tls-san: "+strings.Join(a.TLSSANs, ", ")+" (plus k8smatic's)")
+	}
+	if len(kept) == 0 {
+		kept = []string{"(no custom settings)"}
+	}
+	b.WriteString("  - " + strings.Join(kept, "\n  - ") + "\n")
+	if a.KeepsTraefik() {
+		b.WriteString("The bundled Traefik stays enabled; the k8smatic stack uses it.\n")
+	}
+	if len(changes) > 0 {
+		b.WriteString("init would:\n  - " + strings.Join(changes, "\n  - ") + "\n")
+		b.WriteString("and restart the k3s service (running pods keep running).\n")
+	}
+	b.WriteString("Adopt it?")
+	return b.String()
+}
+
+func dedup(items []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, s := range items {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }

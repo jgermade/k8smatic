@@ -56,14 +56,18 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.Var(&identities, "i", "private key file (repeatable); default: ssh-agent and ~/.ssh/id_*")
 	knownHosts := fs.String("known-hosts", "", "known_hosts file (default ~/.ssh/known_hosts)")
 	name := fs.String("name", "", "cluster name (default derived from the host)")
-	version := fs.String("k3s-version", k3s.DefaultVersion, "k3s version to install (pinned: "+strings.Join(k3s.Versions(), ", ")+")")
+	version := fs.String("k3s-version", "", "k3s version to install (pinned: "+strings.Join(k3s.Versions(), ", ")+"; default: the installed one for an adopted k3s, else "+k3s.DefaultVersion+")")
 	upstreamDNS := fs.String("upstream-dns", "", "comma-separated DNS servers for CoreDNS, when the host uses a local resolver")
 	yes := fs.Bool("yes", false, "apply firewall changes without asking")
+	takeOver := fs.Bool("take-over-k3s", false, "adopt a k3s that k8smatic did not install without asking (its settings, version and Traefik are kept)")
 	file := fs.String("f", "", "stack file: read the target, name and k3s settings from its cluster section")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "Usage: k8smatic init [flags] [user@]host[:port]\n       k8smatic init -f stack.yaml [flags]\n\n"+
 			"Installs or updates k3s on a host over SSH. Idempotent: re-running it changes\n"+
 			"only what differs. Runs preflight first and asks before firewall changes.\n"+
+			"A k3s installed another way is adopted after asking: its settings, version and\n"+
+			"bundled Traefik are kept. To manage such a cluster without touching the host,\n"+
+			"use `k8smatic ui --kubeconfig` or `k8smatic apply --kubeconfig` instead.\n"+
 			"The kubeconfig is saved under the k8smatic config directory, never in ~/.kube.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
@@ -151,6 +155,7 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		TLSSANs:     sans,
 		K3sVersion:  *version,
 		UpstreamDNS: dns,
+		TakeOver:    *takeOver,
 		Out:         stdout,
 		Confirm: func(prompt string) bool {
 			fmt.Fprintln(stdout, prompt)

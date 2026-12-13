@@ -96,17 +96,29 @@ type Config struct {
 	// ResolvConf points k3s at an upstream resolv.conf, to avoid CoreDNS
 	// forwarding to a loopback resolver.
 	ResolvConf string
+	// Adopted, when set, keeps the settings of a k3s k8smatic adopted: the
+	// bundled Traefik stays as it was instead of being disabled.
+	Adopted *Adopted
 }
+
+// ManagedMarker starts every file k8smatic writes on the host; init uses it
+// to tell a k3s it installed from one it did not.
+const ManagedMarker = "# Managed by k8smatic"
 
 // ConfigYAML renders /etc/rancher/k3s/config.yaml. Strings are JSON-quoted,
 // which is valid YAML, so no YAML library is needed.
 func (c Config) ConfigYAML() string {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	var b strings.Builder
-	b.WriteString("# Managed by k8smatic: `k8smatic init` overwrites manual changes.\n")
+	b.WriteString(ManagedMarker + ": `k8smatic init` overwrites manual changes.\n")
+	if c.Adopted != nil {
+		b.WriteString(AdoptedMarker + "\n")
+	}
 	b.WriteString("write-kubeconfig-mode: \"0600\"\n")
-	b.WriteString("# Traefik is installed from the k8smatic stack file instead.\n")
-	b.WriteString("disable:\n  - traefik\n")
+	if c.Adopted == nil {
+		b.WriteString("# Traefik is installed from the k8smatic stack file instead.\n")
+		b.WriteString("disable:\n  - traefik\n")
+	}
 	if len(c.TLSSANs) > 0 {
 		b.WriteString("tls-san:\n")
 		for _, san := range c.TLSSANs {
@@ -116,7 +128,26 @@ func (c Config) ConfigYAML() string {
 	if c.ResolvConf != "" {
 		b.WriteString("resolv-conf: " + q(c.ResolvConf) + "\n")
 	}
+	if c.Adopted != nil {
+		keys := make([]string, 0, len(c.Adopted.Kept))
+		for k := range c.Adopted.Kept {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			b.WriteString(q(k) + ": " + jsonValue(c.Adopted.Kept[k]) + "\n")
+		}
+	}
 	return b.String()
+}
+
+// jsonValue renders v as JSON, which is also valid YAML.
+func jsonValue(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "null"
+	}
+	return string(b)
 }
 
 // ResolvConf renders a resolv.conf listing the given nameservers.
@@ -145,6 +176,7 @@ WantedBy=multi-user.target
 Type=notify
 EnvironmentFile=-/etc/default/%N
 EnvironmentFile=-/etc/sysconfig/%N
+EnvironmentFile=-/etc/systemd/system/k3s.service.env
 KillMode=process
 Delegate=yes
 User=root

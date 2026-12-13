@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jgermade/k8smatic/internal/k3s"
 	"github.com/jgermade/k8smatic/internal/remote"
 )
 
@@ -19,6 +20,7 @@ const k3sKubeconfig = "apiVersion: v1\nclusters:\n- cluster:\n    certificate-au
 // initHost is a minimal fake host for the init command.
 type initHost struct {
 	facts    string
+	state    string // output of the k3s state script; empty means no k3s
 	commands []string
 	inputs   []string
 }
@@ -34,10 +36,13 @@ func (h *initHost) RunInput(_ context.Context, cmd string, input []byte) (remote
 	case cmd == "sh -s":
 		return remote.Result{Stdout: h.facts}, nil
 	case strings.Contains(cmd, "--k8smatic--"):
+		if h.state != "" {
+			return remote.Result{Stdout: h.state}, nil
+		}
 		return remote.Result{Stdout: strings.Repeat("--k8smatic--\n", 5)}, nil
 	case strings.Contains(cmd, "/readyz"):
 		return remote.Result{Stdout: "ok"}, nil
-	case strings.Contains(cmd, "cat /etc/rancher/k3s/k3s.yaml"):
+	case strings.Contains(cmd, "cat ") && strings.Contains(cmd, "/etc/rancher/k3s/k3s.yaml"):
 		return remote.Result{Stdout: k3sKubeconfig}, nil
 	}
 	return remote.Result{}, nil
@@ -124,6 +129,41 @@ func TestInitCommandPreflightFailure(t *testing.T) {
 	code, out, errOut := initCmd("vps")
 	if code != 1 || !strings.Contains(out, "FAIL  init") || !strings.Contains(errOut, "not ready") {
 		t.Fatalf("code = %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+func TestInitCommandForeignK3s(t *testing.T) {
+	// k3s installed by its upstream script at a pinned version, no marker.
+	r, _ := k3s.Lookup(k3s.DefaultVersion)
+	sep := "--k8smatic--\n"
+	foreign := r.SHA256["aarch64"] + "\n" + sep + "cluster-cidr: 10.50.0.0/16\n" + sep + sep +
+		"ExecStart=/usr/local/bin/k3s server --disable servicelb\n" + sep + "active\n" + sep + "enabled\n"
+	changed := func(h *initHost) bool {
+		for _, c := range h.commands {
+			if strings.Contains(c, "mktemp") || strings.Contains(c, "systemctl restart") {
+				return true
+			}
+		}
+		return false
+	}
+
+	h, _ := setupInit(t, readyHost, "n\n")
+	h.state = foreign
+	code, out, errOut := initCmd("vps")
+	if code != 1 || !strings.Contains(out, "Adopt it?") || !strings.Contains(errOut, "--take-over-k3s") || changed(h) {
+		t.Fatalf("declined: code = %d\n%s\n%s", code, out, errOut)
+	}
+
+	h, _ = setupInit(t, readyHost, "y\n")
+	h.state = foreign
+	if code, out, errOut := initCmd("vps"); code != 0 || !changed(h) {
+		t.Fatalf("accepted: code = %d\n%s\n%s", code, out, errOut)
+	}
+
+	h, _ = setupInit(t, readyHost, "")
+	h.state = foreign
+	if code, out, errOut := initCmd("--take-over-k3s", "vps"); code != 0 || strings.Contains(out, "Adopt it?") {
+		t.Fatalf("take over: code = %d\n%s\n%s", code, out, errOut)
 	}
 }
 

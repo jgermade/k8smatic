@@ -152,6 +152,20 @@ Apply internals:
   skip the prompt). Provider firewalls are out of reach and only reported.
 - Kubeconfigs go to `<user config dir>/k8smatic/<cluster>/kubeconfig` (mode 0600);
   `~/.kube/config` is never touched.
+- Files k8smatic writes on the host start with `# Managed by k8smatic`. A k3s without
+  that marker in its unit or config is **foreign**: `init` never changes it silently.
+  It shows what it found and what it would change, and asks (`--take-over-k3s` skips
+  the question). Declining, or having no way to ask, stops before any change.
+- **Adopting** a foreign k3s (`internal/k3s/adopt.go`) keeps its config file keys and
+  its `k3s server` flags, moved from the unit into `config.yaml` below
+  `k3s.AdoptedMarker`. It keeps its version (only if the binary's sha256 is a pinned
+  build) and the bundled Traefik. tls-san is merged with k8smatic's. Later runs keep the
+  same settings. Only `k3s server` units shaped like the upstream install script's
+  are understood; anything else (agents, short flags) is refused, never guessed.
+  Values of secret-looking keys (token, password, datastore-endpoint...) are never
+  printed.
+- Version changes are checked against the installed version: no downgrades, at most
+  one minor per run.
 
 ## Web access and auth
 

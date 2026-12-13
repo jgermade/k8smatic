@@ -42,6 +42,7 @@ type fakeHost struct {
 	facts    string
 	state    state
 	readyz   string // output of the readiness probe
+	version  string // output of `k3s --version`
 	commands []string
 	inputs   map[string]string // command -> stdin
 }
@@ -76,7 +77,9 @@ func (f *fakeHost) RunInput(_ context.Context, cmd string, input []byte) (remote
 		return remote.Result{Stdout: out}, nil
 	case strings.Contains(cmd, "/readyz"):
 		return remote.Result{Stdout: f.readyz}, nil
-	case strings.Contains(cmd, "cat "+k3s.KubeconfigPath):
+	case strings.Contains(cmd, "--version"):
+		return remote.Result{Stdout: f.version}, nil
+	case strings.Contains(cmd, "cat ") && strings.Contains(cmd, k3s.KubeconfigPath):
 		return remote.Result{Stdout: sampleKubeconfig}, nil
 	}
 	return remote.Result{}, nil
@@ -187,6 +190,164 @@ func TestInitIsIdempotent(t *testing.T) {
 	}
 	if h.ran("systemctl restart") || h.ran("mktemp") {
 		t.Error("an up-to-date host must not be changed")
+	}
+}
+
+// upstreamUnit is shaped like the unit of the official k3s install script.
+const upstreamUnit = `[Unit]
+Description=Lightweight Kubernetes
+[Service]
+EnvironmentFile=-/etc/systemd/system/k3s.service.env
+ExecStart=/usr/local/bin/k3s \
+    server \
+	'--disable' \
+	'servicelb' \
+	'--tls-san' \
+	'k3s.lan' \
+	'--token' \
+	'S3cret' \
+`
+
+// foreignK3s is a k3s installed by the upstream script, at the version
+// k8smatic pins.
+func foreignK3s() state {
+	st := upToDate()
+	st.config = "cluster-cidr: 10.50.0.0/16\n"
+	st.unit = upstreamUnit
+	return st
+}
+
+func TestInitAdoptsAForeignK3s(t *testing.T) {
+	refused := func(h *fakeHost, err error) {
+		t.Helper()
+		var fe *ForeignError
+		if !errors.Is(err, ErrForeignK3s) || !errors.As(err, &fe) {
+			t.Fatalf("got %v", err)
+		}
+		if !strings.Contains(err.Error(), "--take-over-k3s") || !strings.Contains(err.Error(), "--kubeconfig") {
+			t.Errorf("message: %s", err)
+		}
+		if h.ran("mktemp") || h.ran("systemctl restart") || h.ran("daemon-reload") {
+			t.Error("a foreign k3s was changed without confirmation")
+		}
+	}
+
+	// No way to ask: refused.
+	h := newFakeHost()
+	h.state = foreignK3s()
+	_, err := Init(context.Background(), h, opts())
+	refused(h, err)
+
+	// Asked and declined: refused, and the prompt says what is kept.
+	h = newFakeHost()
+	h.state = foreignK3s()
+	o := opts()
+	var prompt string
+	o.Confirm = func(p string) bool { prompt = p; return false }
+	_, err = Init(context.Background(), h, o)
+	refused(h, err)
+	for _, want := range []string{k3s.DefaultVersion, `cluster-cidr: "10.50.0.0/16"`, "token: (hidden)", "k3s.lan",
+		"Traefik stays enabled", "write " + k3s.ConfigPath, "restart the k3s service", "Adopt it?"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "S3cret") || strings.Contains(prompt, "install k3s") {
+		t.Errorf("prompt shows a secret or reinstalls k3s:\n%s", prompt)
+	}
+
+	// Accepted: settings, version and Traefik are kept.
+	h = newFakeHost()
+	h.state = foreignK3s()
+	o.Confirm = func(string) bool { return true }
+	res, err := Init(context.Background(), h, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"write " + k3s.ConfigPath, "write " + k3s.UnitPath, "restart k3s"}
+	if strings.Join(res.Steps, "|") != strings.Join(want, "|") {
+		t.Errorf("steps = %q, want %q", res.Steps, want)
+	}
+	cfg, _ := h.written(k3s.ConfigPath)
+	for _, want := range []string{k3s.AdoptedMarker, `"cluster-cidr": "10.50.0.0/16"`, `"disable": "servicelb"`,
+		`"token": "S3cret"`, `- "vps.example.com"`, `- "k3s.lan"`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config lacks %q:\n%s", want, cfg)
+		}
+	}
+	if strings.Contains(cfg, "traefik") {
+		t.Errorf("adopting must not disable Traefik:\n%s", cfg)
+	}
+
+	// The next run sees an adopted k3s: nothing to change, nothing asked.
+	h2 := newFakeHost()
+	h2.state = upToDate()
+	h2.state.config = cfg
+	o.Confirm = func(string) bool { t.Error("asked again"); return false }
+	res, err = Init(context.Background(), h2, o)
+	if err != nil || len(res.Steps) != 0 {
+		t.Fatalf("re-run: steps %q, err %v", res.Steps, err)
+	}
+
+	// TakeOver adopts without asking.
+	h = newFakeHost()
+	h.state = foreignK3s()
+	o = opts()
+	o.TakeOver = true
+	if _, err := Init(context.Background(), h, o); err != nil || !h.ran("systemctl restart k3s") {
+		t.Fatalf("take over: %v", err)
+	}
+}
+
+func TestInitAdoptVersions(t *testing.T) {
+	unpinned := func(version string) *fakeHost {
+		h := newFakeHost()
+		h.state = foreignK3s()
+		h.state.binarySHA = "0123"
+		h.version = version
+		return h
+	}
+	o := opts()
+	o.TakeOver = true
+
+	// An unpinned build is never kept as is.
+	h := unpinned("k3s version v1.37.1+k3s1 (abc)\n")
+	if _, err := Init(context.Background(), h, o); err == nil || !strings.Contains(err.Error(), "not a build this k8smatic pins") {
+		t.Fatalf("got %v", err)
+	}
+	if h.ran("mktemp") {
+		t.Error("changed the host")
+	}
+
+	// Requesting a pinned version upgrades it, one minor at most.
+	o.K3sVersion = k3s.DefaultVersion
+	h = unpinned("k3s version v1.36.4+k3s1 (abc)\n")
+	res, err := Init(context.Background(), h, o)
+	if err != nil || !strings.Contains(strings.Join(res.Steps, "|"), "install k3s "+k3s.DefaultVersion) {
+		t.Fatalf("upgrade: %q %v", res.Steps, err)
+	}
+	for v, want := range map[string]string{
+		"k3s version v1.35.0+k3s1": "skips minor versions",
+		"k3s version v1.38.0+k3s1": "downgrades are not supported",
+		"":                         "cannot tell which k3s version",
+	} {
+		if _, err := Init(context.Background(), unpinned(v), o); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v", v, err)
+		}
+	}
+
+	// A binary somewhere else cannot be adopted; an agent neither.
+	h = newFakeHost()
+	h.state = foreignK3s()
+	h.state.binarySHA = ""
+	if _, err := Init(context.Background(), h, opts()); err == nil || !strings.Contains(err.Error(), "no k3s binary") {
+		t.Errorf("no binary: %v", err)
+	}
+	h = newFakeHost()
+	h.state = foreignK3s()
+	h.state.unit = "ExecStart=/usr/local/bin/k3s agent\n"
+	if _, err := Init(context.Background(), h, opts()); err == nil || !strings.Contains(err.Error(), "only k3s servers") {
+		t.Errorf("agent: %v", err)
 	}
 }
 
