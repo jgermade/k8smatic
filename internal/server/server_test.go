@@ -23,6 +23,8 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
+	"github.com/jgermade/k8smatic/internal/actions"
+	"github.com/jgermade/k8smatic/internal/apply"
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/auth/passkeytest"
 	"github.com/jgermade/k8smatic/internal/graph"
@@ -63,6 +65,39 @@ type fakeCluster struct {
 	// plan answers Diff; nil means no stack file. diffErr fails it.
 	plan    *Plan
 	diffErr error
+}
+
+func (c *fakeCluster) Act(_ context.Context, as rest.ImpersonationConfig, req actions.Request) (actions.Result, error) {
+	c.record(as)
+	if req.Name == "forbidden" {
+		return actions.Result{}, apierrors.NewForbidden(schema.GroupResource{Resource: "deployments"}, req.Name, errors.New("no"))
+	}
+	return actions.Result{Message: string(req.Action) + " " + req.Name}, nil
+}
+
+func (c *fakeCluster) Apply(_ context.Context, as rest.ImpersonationConfig) (ApplyResult, error) {
+	c.record(as)
+	if c.plan == nil {
+		return ApplyResult{}, ErrNoStack
+	}
+	out := ApplyResult{Outcomes: []apply.Outcome{{ID: "shop/web", Action: apply.Upgraded, Revision: 2}}, Log: "shop/web upgraded (revision 2)\n"}
+	return out, c.diffErr
+}
+
+func (c *fakeCluster) History(_ context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error) {
+	c.record(as)
+	if id != "shop/web" {
+		return nil, fmt.Errorf("%w: %s", apply.ErrUnknownRelease, id)
+	}
+	return []apply.Revision{{Number: 1, Status: "superseded", Stack: true}, {Number: 2, Status: "deployed", Stack: true}}, nil
+}
+
+func (c *fakeCluster) Rollback(_ context.Context, as rest.ImpersonationConfig, id string, to int) (apply.RollbackResult, error) {
+	c.record(as)
+	if to == 2 {
+		return apply.RollbackResult{ID: id, From: 2}, fmt.Errorf("%w: revision 2 is the current one", apply.ErrRefused)
+	}
+	return apply.RollbackResult{ID: id, From: 2, To: 1, Revision: 3}, nil
 }
 
 func (c *fakeCluster) Diff(_ context.Context, as rest.ImpersonationConfig) (Plan, error) {
@@ -130,6 +165,31 @@ type harness struct {
 	svc     *auth.Service
 	mail    *fakeMailer
 	cluster *fakeCluster
+	audit   *memAudit
+}
+
+type memAudit struct {
+	mu     sync.Mutex
+	events []auth.Event
+}
+
+func (a *memAudit) Record(e auth.Event) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.events = append(a.events, e)
+}
+
+// find returns the recorded events with an action.
+func (a *memAudit) find(action string) []auth.Event {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []auth.Event
+	for _, e := range a.events {
+		if e.Action == action {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func newHarness(t *testing.T) *harness {
@@ -139,12 +199,13 @@ func newHarness(t *testing.T) *harness {
 	addr := srv.Listener.Addr().String()
 	_, port, _ := net.SplitHostPort(addr)
 	local := "localhost:" + port
+	audit := &memAudit{}
 	svc, err := auth.New(context.Background(), auth.FileStore{Path: filepath.Join(t.TempDir(), "auth.json")},
-		auth.Options{Mailer: mail, BaseURL: "http://" + local})
+		auth.Options{Mailer: mail, BaseURL: "http://" + local, Audit: audit})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}, srv: srv, base: "http://" + local}
+	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}, srv: srv, base: "http://" + local, audit: audit}
 	ui := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ui") })
 	srv.Config.Handler = New(Options{Auth: svc, Cluster: h.cluster, UI: ui, Hosts: []string{addr, local}})
 	srv.Start()

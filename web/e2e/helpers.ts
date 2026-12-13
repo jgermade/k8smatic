@@ -8,6 +8,8 @@ export const env = {
   realCluster: process.env.E2E_CLUSTER === "real",
   /** The UI was started with a stack file (E2E_STACK). */
   withStack: process.env.E2E_WITH_STACK === "yes",
+  /** Graph ID of a Deployment of the stack to act on (E2E_WORKLOAD). */
+  workload: process.env.E2E_WORKLOAD ?? "",
 };
 
 interface MailpitSummary {

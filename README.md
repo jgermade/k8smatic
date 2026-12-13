@@ -29,7 +29,9 @@ k8smatic diff -f stack.yaml              # what apply would change, object by ob
 k8smatic apply -f stack.yaml             # install, upgrade or repair the stack's releases
 k8smatic rollback -f stack.yaml apps/web # back to the previous revision, until the next apply
 k8smatic status -f stack.yaml            # nodes, releases and their health
-k8smatic ui -f stack.yaml                # web UI on http://localhost:7979 (sign-in required)
+k8smatic ui -f stack.yaml                # web UI on http://localhost:7979 (sign-in required):
+                                         # live graph, compare with the stack, apply, roll back,
+                                         # restart, scale, delete Pods
 
 # on the server itself
 k8smatic init --local                    # install or adopt k3s here

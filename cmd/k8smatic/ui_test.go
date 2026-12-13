@@ -18,6 +18,7 @@ import (
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/server"
+	"github.com/jgermade/k8smatic/internal/stack"
 )
 
 type syncBuffer struct {
@@ -179,5 +180,29 @@ func TestUIClusterDiffNeedsAStack(t *testing.T) {
 	c := &uiCluster{}
 	if _, err := c.Diff(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrNoStack) {
 		t.Errorf("err = %v, want ErrNoStack", err)
+	}
+}
+
+func TestUIClusterApplyIsExclusive(t *testing.T) {
+	c := &uiCluster{}
+	if _, err := c.Apply(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrNoStack) {
+		t.Errorf("no stack: %v", err)
+	}
+	if _, err := c.Rollback(context.Background(), rest.ImpersonationConfig{}, "a/b", 0); !errors.Is(err, server.ErrNoStack) {
+		t.Errorf("no stack: %v", err)
+	}
+	c.stack = &stack.Stack{}
+	c.busy.Lock()
+	if _, err := c.Apply(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrBusy) {
+		t.Errorf("busy: %v", err)
+	}
+	c.busy.Unlock()
+
+	// The work outlives the request's context.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := c.exclusive(ctx, func(ctx context.Context) error { return ctx.Err() })
+	if err != nil {
+		t.Errorf("detached context: %v", err)
 	}
 }

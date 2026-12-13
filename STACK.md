@@ -359,7 +359,31 @@ Security invariants:
   Groups and collapsed groups show "N changed". The details panel adds a Diff tab
   and hides the live tabs for objects that do not exist yet.
 - E2E against a cluster: `E2E_KUBECONFIG=... E2E_STACK=stack.yaml make e2e` also
-  compares the cluster with the stack file in the browser.
+  compares the cluster with the stack file in the browser; with
+  `E2E_WORKLOAD=apps/Deployment/<ns>/<name>` (a Deployment of the stack) it also scales
+  it, rolls its release back and applies the stack again.
+
+### Actions from the UI (M4, decided 2026-12-13)
+
+- Node actions (`POST /api/actions`, `internal/actions`): restart (Deployment,
+  StatefulSet, DaemonSet: the `kubectl.kubernetes.io/restartedAt` template annotation,
+  which the chart does not own, so apply keeps it and diff ignores it), scale
+  (Deployment, StatefulSet, ReplicaSet, through the `scale` subresource, 0 to 100) and
+  delete a Pod. Only those kinds; anything else is a 400 before reaching the cluster.
+  Field manager `k8smatic-ui`.
+- Stack actions: `POST /api/apply` (the whole stack, with drift repair, never
+  `--prune`), `GET /api/releases/{ns}/{name}/history`,
+  `POST /api/releases/{ns}/{name}/rollback` (`{"to": 0}` = last good revision). They
+  need the UI's stack file (409 otherwise), run one at a time (409 while another
+  runs), and run detached from the request with a 30 min limit: a closed tab must not
+  cut a Helm upgrade short.
+- Everything runs as the signed-in user (impersonation) and is recorded in k8smatic's
+  audit log (`cluster.restart|scale|delete`, `stack.apply`, `release.rollback`, with
+  the outcome), besides the Kubernetes audit log.
+- Temporary changes say so before and after: scaling a Helm-managed object and a
+  rollback are undone by the next apply (the stack file is the source of truth). The
+  UI confirms every action inline (never `window.confirm` for these, so the warning is
+  readable), then compares again when a comparison is open.
 
 ## In-cluster install and setup.sh
 

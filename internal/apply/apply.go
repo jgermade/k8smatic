@@ -78,9 +78,9 @@ const (
 
 // Outcome is the result for one release.
 type Outcome struct {
-	ID       string // namespace/name
-	Action   Action
-	Revision int
+	ID       string `json:"id"` // namespace/name
+	Action   Action `json:"action"`
+	Revision int    `json:"revision,omitempty"`
 }
 
 // Apply brings the cluster in line with the stack. It stops at the first

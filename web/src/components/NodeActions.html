@@ -1,0 +1,286 @@
+<script :setup="{ node, rel }" lang="ts">
+  // The Actions tab of the details panel: restart or scale a workload,
+  // delete a Pod, roll a Helm release of the stack back. Every action asks
+  // first, inline, and says when its effect is temporary (the stack file is
+  // the source of truth: the next apply undoes a scale or a rollback).
+  import type { ViewNode } from "../lib/graph";
+  import type { ActionRequest, Revision } from "../lib/actions";
+  const { ICON } = await import("../lib/icons");
+  const { errorMessage } = await import("../lib/api");
+  const {
+    available,
+    runAction,
+    fetchHistory,
+    rollback,
+    parseReplicas,
+    previousGood,
+    canRollBackTo,
+    MAX_REPLICAS,
+  } = await import("../lib/actions");
+
+  interface Pending {
+    title: string;
+    detail: string;
+    warning?: string;
+    danger?: boolean;
+    run: () => Promise<{ message: string; warning?: string }>;
+  }
+
+  let pending: Pending | null = null;
+  let busy = false;
+  let done = "";
+  let warning = "";
+  let error = "";
+  let replicas = "";
+  let pod = "";
+  let revs: Revision[] = [];
+  let historyError = "";
+
+  const n = () => node as ViewNode;
+  $: av = available(n());
+  $: relId = rel ? `${rel.namespace}/${rel.name}` : "";
+  $: target = av.workload ? `${av.workload.kind} ${av.workload.namespace}/${av.workload.name}` : "";
+  $: replicasOk = parseReplicas(replicas) !== null;
+  $: fallback = previousGood(revs);
+
+  // History of the node's release, read when the release changes. The
+  // sequence number lives in a closure: the effect must not write what it
+  // reads.
+  const loadHistory = (() => {
+    let seq = 0;
+    return async (id: string) => {
+      const mine = ++seq;
+      revs = [];
+      historyError = "";
+      if (!id) return;
+      const [ns, name] = [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)];
+      try {
+        const got = await fetchHistory(ns, name);
+        if (mine === seq) revs = got;
+      } catch (err) {
+        if (mine === seq) historyError = errorMessage(err);
+      }
+    };
+  })();
+  $: void loadHistory(relId);
+
+  const ask = (p: Pending) => {
+    pending = p;
+    done = "";
+    warning = "";
+    error = "";
+  };
+  const doConfirm = async () => {
+    if (!pending) return;
+    const p = pending;
+    busy = true;
+    try {
+      const res = await p.run();
+      done = res.message;
+      warning = res.warning ?? "";
+      pending = null;
+      $emit("changed");
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const act = (req: ActionRequest) => runAction(req);
+
+  const askRestart = () => {
+    const w = av.workload!;
+    ask({
+      title: `Restart ${target}?`,
+      detail: "Its Pods are replaced one by one, as kubectl rollout restart does.",
+      run: () => act({ action: "restart", ...w }),
+    });
+  };
+  const askScale = () => {
+    const w = av.workload!;
+    const count = parseReplicas(replicas)!;
+    ask({
+      title: `Scale ${target} to ${count} ${count === 1 ? "replica" : "replicas"}?`,
+      detail: count === 0 ? "Zero stops all its Pods." : "",
+      warning: n().release
+        ? `Temporary: ${target} belongs to release ${n().release}. If its chart sets the replicas, the next k8smatic apply puts them back. To keep this number, change the stack file.`
+        : undefined,
+      run: () => act({ action: "scale", ...w, replicas: count }),
+    });
+  };
+  const askDelete = () => {
+    const p = av.pods.find((x) => x.name === pod) ?? av.pods[0];
+    ask({
+      title: `Delete Pod ${p.namespace}/${p.name}?`,
+      detail: "If a controller owns it, the controller starts a new one.",
+      danger: true,
+      run: () => act({ action: "delete", group: "", kind: "Pod", ...p }),
+    });
+  };
+  const askRollback = (r: Revision | null) => {
+    if (!rel) return;
+    const { namespace, name } = rel;
+    const to = r ? r.revision : 0;
+    ask({
+      title: `Roll release ${relId} back to revision ${r ? r.revision : fallback?.revision}?`,
+      detail: "Its chart and values go back to that revision; a new revision records it.",
+      warning: `Temporary: the next k8smatic apply returns ${relId} to what the stack file says. To keep this version, change the stack file.`,
+      run: async () => {
+        const res = await rollback(namespace, name, to);
+        void loadHistory(relId);
+        return {
+          message: `${res.id} rolled back from revision ${res.from} to revision ${res.to} (now revision ${res.revision}).`,
+        };
+      },
+    });
+  };
+  // "12-13 11:09": short enough for the panel's table.
+  const when = (iso: string) => {
+    const d = new Date(iso);
+    const p = (x: number) => String(x).padStart(2, "0");
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+</script>
+
+<div class="na">
+  <div :if="pending" class="na-confirm" role="alertdialog" aria-label="Confirm">
+    <strong>{{ pending.title }}</strong>
+    <p :if="pending.detail">{{ pending.detail }}</p>
+    <p :if="pending.warning" class="alert warn">{{ pending.warning }}</p>
+    <p :if="error" class="alert error" role="alert">{{ error }}</p>
+    <div class="row">
+      <button :class="pending.danger ? 'danger' : ''" :disabled="busy" @click="doConfirm">
+        {{ busy ? "Working..." : "Confirm" }}
+      </button>
+      <button class="secondary" :disabled="busy" @click="pending = null">Cancel</button>
+    </div>
+  </div>
+
+  <p :if="done" class="alert notice" role="status">{{ done }}</p>
+  <p :if="warning" class="alert warn">{{ warning }}</p>
+
+  <section :if="av.workload" class="na-section">
+    <h3>{{ av.workload.kind }}</h3>
+    <div class="row">
+      <button :if="av.restart" class="secondary" :disabled="!!pending" @click="askRestart">
+        Restart
+      </button>
+    </div>
+    <form :if="av.scale" class="row na-scale" @submit.prevent="replicasOk && askScale()">
+      <label
+        >Replicas
+        <input
+          name="replicas"
+          inputmode="numeric"
+          :placeholder="`0 to ${MAX_REPLICAS}`"
+          :value="replicas"
+          @input="replicas = $event.target.value"
+      /></label>
+      <button class="secondary" type="submit" :disabled="!replicasOk || !!pending">Scale</button>
+    </form>
+  </section>
+
+  <section :if="av.pods.length" class="na-section">
+    <h3>{{ av.pods.length === 1 ? "Pod" : "Pods" }}</h3>
+    <div class="row na-scale">
+      <label :if="av.pods.length > 1" class="grow"
+        >Pod
+        <select :value="pod || av.pods[0].name" @change="pod = $event.target.value">
+          <button>
+            <selectedcontent></selectedcontent
+            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+          </button>
+          <!-- The parser copies the first option into <selectedcontent> before
+               jq79 runs: keep it static (see STACK.md, Design system). -->
+          <option value="" hidden></option>
+          <option :each="p in av.pods" :value="p.name">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>{{ p.name }}</span>
+          </option>
+        </select>
+      </label>
+      <button class="danger" :disabled="!!pending" @click="askDelete">Delete Pod</button>
+    </div>
+  </section>
+
+  <section :if="rel" class="na-section">
+    <h3>Release {{ relId }}</h3>
+    <p :if="historyError" class="muted">{{ historyError }}</p>
+    <div :else>
+      <button class="secondary" :disabled="!fallback || !!pending" @click="askRollback(null)">
+        {{ fallback ? `Roll back to revision ${fallback.revision}` : "Nothing to roll back to" }}
+      </button>
+      <table :if="revs.length" class="na-history">
+        <thead>
+          <tr>
+            <th>Rev</th>
+            <th>Status</th>
+            <th>Chart</th>
+            <th>Updated</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :each="r in [...revs].reverse()" :key="r.revision" :title="r.description || ''">
+            <td>{{ r.revision }}</td>
+            <td>{{ r.status }}{{ r.stack ? "" : " (not from this stack)" }}</td>
+            <td class="id">{{ r.chart }}</td>
+            <td>{{ when(r.updated) }}</td>
+            <td>
+              <button
+                :if="canRollBackTo(r, revs)"
+                class="link"
+                :disabled="!!pending"
+                @click="askRollback(r)"
+              >
+                Roll back
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p :if="!av.workload && !av.pods.length && !rel" class="muted">No actions for this node.</p>
+</div>
+
+<style>
+  .na-section {
+    margin-top: var(--space-4);
+  }
+  .na-section h3 {
+    margin-bottom: var(--space-2);
+  }
+  .na-scale {
+    align-items: end;
+    margin-top: var(--space-2);
+  }
+  .na-scale input {
+    width: 8rem;
+  }
+  .na-confirm {
+    padding: var(--space-3);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-sunken);
+    margin-bottom: var(--space-3);
+  }
+  .na-confirm p {
+    margin: var(--space-2) 0;
+  }
+  .na-history {
+    width: 100%;
+    margin-top: var(--space-3);
+    font-size: var(--text-xs);
+  }
+  .na-history td,
+  .na-history th {
+    padding: 4px 8px 4px 0;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .na-history button {
+    white-space: nowrap;
+  }
+</style>

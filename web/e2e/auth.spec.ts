@@ -64,6 +64,7 @@ test("the setup link makes the first owner and registers a passkey", async () =>
       await expect(owner.locator(".diff-bar")).toContainText(/matches stack|Applying stack/, {
         timeout: 60_000,
       });
+      if (env.workload) await actOnWorkload(owner, env.workload);
       await owner.getByRole("button", { name: "Close the comparison" }).click();
       await expect(owner.locator(".diff-bar")).toHaveCount(0);
     } else {
@@ -147,3 +148,46 @@ test("an unknown address gets the same answer and no email", async ({ page }) =>
   const res = await fetch(`${env.mailpit}/api/v1/search?query=to:nobody@example.com`);
   expect(((await res.json()) as { messages: unknown[] | null }).messages ?? []).toHaveLength(0);
 });
+
+// Scale a Deployment of the stack (temporary: the comparison shows the
+// drift), roll its release back, then apply the stack to undo both.
+async function actOnWorkload(page: Page, id: string) {
+  const bar = page.locator(".diff-bar");
+  const details = page.getByRole("complementary", { name: "Details" });
+  const applyAll = async () => {
+    await bar.getByRole("button", { name: "Apply" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Confirm apply" })
+      .getByRole("button", { name: "Confirm" })
+      .click();
+    await expect(page.getByText("Applied.")).toBeVisible({ timeout: 120_000 });
+    await expect(bar).toContainText("matches stack", { timeout: 60_000 });
+  };
+  // Apply when the (finished) comparison shows anything to do.
+  const applyIfNeeded = async () => {
+    await expect(bar.getByRole("button", { name: "Compare again" })).toBeEnabled({
+      timeout: 60_000,
+    });
+    if (!(await bar.textContent())?.includes("matches stack")) await applyAll();
+  };
+  await applyIfNeeded();
+
+  await page.locator(`.g-node[data-id="${id}"]`).click();
+  await details.getByRole("tab", { name: "Actions" }).click();
+  await details.getByLabel("Replicas").fill("3");
+  await details.getByRole("button", { name: "Scale" }).click();
+  const confirm = details.getByRole("alertdialog", { name: "Confirm" });
+  await expect(confirm).toContainText("Temporary");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(details.getByRole("status")).toContainText("scaled to 3");
+  // The comparison refreshes by itself and shows the drift.
+  await expect(bar).toContainText("change 1", { timeout: 60_000 });
+
+  await details.getByRole("button", { name: /^Roll back to revision \d+$/ }).click();
+  await expect(confirm).toContainText("next k8smatic apply returns");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(details.getByRole("status")).toContainText("rolled back", { timeout: 120_000 });
+  await details.getByRole("button", { name: "Close details" }).click();
+
+  await applyIfNeeded();
+}

@@ -18,6 +18,16 @@ import (
 	"github.com/jgermade/k8smatic/internal/stack"
 )
 
+// Errors Rollback and History wrap, so callers can tell a refusal from a
+// failure.
+var (
+	// ErrUnknownRelease: not in the stack file, or not installed.
+	ErrUnknownRelease = errors.New("unknown release")
+	// ErrRefused: the rollback would leave the release where apply cannot
+	// manage it, or there is nothing to go back to.
+	ErrRefused = errors.New("rollback refused")
+)
+
 // Revision is one entry of a release's history.
 type Revision struct {
 	Number      int       `json:"revision"`
@@ -53,7 +63,7 @@ func findRelease(s *stack.Stack, id string) (stack.Release, error) {
 			return r, nil
 		}
 	}
-	return stack.Release{}, fmt.Errorf("release %s is not in stack %q", id, s.Metadata.Name)
+	return stack.Release{}, fmt.Errorf("%w: release %s is not in stack %q", ErrUnknownRelease, id, s.Metadata.Name)
 }
 
 func revisions(h Helm, s *stack.Stack, r stack.Release) (*action.Configuration, []*release.Release, error) {
@@ -63,7 +73,7 @@ func revisions(h Helm, s *stack.Stack, r stack.Release) (*action.Configuration, 
 	}
 	revs, err := cfg.Releases.History(r.Name)
 	if errors.Is(err, driver.ErrReleaseNotFound) || (err == nil && len(revs) == 0) {
-		return nil, nil, fmt.Errorf("release %s is not installed", r.ID())
+		return nil, nil, fmt.Errorf("%w: release %s is not installed", ErrUnknownRelease, r.ID())
 	}
 	if err != nil {
 		return nil, nil, err
@@ -76,7 +86,7 @@ func revisions(h Helm, s *stack.Stack, r stack.Release) (*action.Configuration, 
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Version < all[j].Version })
 	if len(all) == 0 || status(all[len(all)-1]) == string(rcommon.StatusUninstalled) {
-		return nil, nil, fmt.Errorf("release %s is not installed", r.ID())
+		return nil, nil, fmt.Errorf("%w: release %s is not installed", ErrUnknownRelease, r.ID())
 	}
 	return cfg, all, nil
 }
@@ -155,7 +165,7 @@ func Rollback(ctx context.Context, h Helm, s *stack.Stack, id string, opts Rollb
 	current := all[len(all)-1]
 	res.From = current.Version
 	if current.Labels[StackLabel] != s.Metadata.Name {
-		return res, fmt.Errorf("release %s does not belong to stack %q: run k8smatic apply first", id, s.Metadata.Name)
+		return res, fmt.Errorf("%w: release %s does not belong to stack %q: run k8smatic apply first", ErrRefused, id, s.Metadata.Name)
 	}
 
 	var target *release.Release
@@ -167,7 +177,7 @@ func Rollback(ctx context.Context, h Helm, s *stack.Stack, id string, opts Rollb
 			}
 		}
 		if target == nil {
-			return res, fmt.Errorf("release %s has no earlier good revision to go back to", id)
+			return res, fmt.Errorf("%w: release %s has no earlier good revision to go back to", ErrRefused, id)
 		}
 	} else {
 		for _, rv := range all {
@@ -177,15 +187,15 @@ func Rollback(ctx context.Context, h Helm, s *stack.Stack, id string, opts Rollb
 		}
 		switch {
 		case target == nil:
-			return res, fmt.Errorf("release %s has no revision %d", id, opts.To)
+			return res, fmt.Errorf("%w: release %s has no revision %d", ErrRefused, id, opts.To)
 		case target == current:
-			return res, fmt.Errorf("revision %d is the current one", opts.To)
+			return res, fmt.Errorf("%w: revision %d is the current one", ErrRefused, opts.To)
 		case !good(target):
-			return res, fmt.Errorf("revision %d was never deployed (%s)", opts.To, status(target))
+			return res, fmt.Errorf("%w: revision %d was never deployed (%s)", ErrRefused, opts.To, status(target))
 		}
 	}
 	if target.Labels[StackLabel] != s.Metadata.Name {
-		return res, fmt.Errorf("revision %d was not made by stack %q: the next apply would refuse it", target.Version, s.Metadata.Name)
+		return res, fmt.Errorf("%w: revision %d was not made by stack %q: the next apply would refuse it", ErrRefused, target.Version, s.Metadata.Name)
 	}
 	res.To = target.Version
 

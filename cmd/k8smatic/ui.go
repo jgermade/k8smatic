@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -19,6 +20,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/jgermade/k8smatic/internal/actions"
 	"github.com/jgermade/k8smatic/internal/apply"
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
@@ -206,7 +208,9 @@ type uiCluster struct {
 
 	mu      sync.Mutex
 	clients map[string]status.Clients
-	hub     *graph.Hub
+	// busy serializes applies and rollbacks.
+	busy sync.Mutex
+	hub  *graph.Hub
 }
 
 func (c *uiCluster) clientsFor(as rest.ImpersonationConfig) (status.Clients, error) {
@@ -282,6 +286,76 @@ func (c *uiCluster) Diff(ctx context.Context, as rest.ImpersonationConfig) (serv
 		return server.Plan{}, err
 	}
 	return server.NewPlan(c.stack.Metadata.Name, diffs), nil
+}
+
+// applyTimeout bounds an apply or rollback started from the UI. It runs
+// detached from the request: a closed tab must not cut a Helm upgrade short.
+const applyTimeout = 30 * time.Minute
+
+func (c *uiCluster) Act(ctx context.Context, as rest.ImpersonationConfig, req actions.Request) (actions.Result, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return actions.Result{}, err
+	}
+	return actions.Run(ctx, cl.Dynamic, req, time.Now())
+}
+
+// exclusive runs fn unless another apply or rollback is running.
+func (c *uiCluster) exclusive(ctx context.Context, fn func(context.Context) error) error {
+	if c.stack == nil {
+		return server.ErrNoStack
+	}
+	if !c.busy.TryLock() {
+		return server.ErrBusy
+	}
+	defer c.busy.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
+	defer cancel()
+	return fn(ctx)
+}
+
+func (c *uiCluster) Apply(ctx context.Context, as rest.ImpersonationConfig) (server.ApplyResult, error) {
+	var res server.ApplyResult
+	err := c.exclusive(ctx, func(ctx context.Context) error {
+		cl, err := c.clientsFor(as)
+		if err != nil {
+			return err
+		}
+		h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
+		if err != nil {
+			return err
+		}
+		var log bytes.Buffer
+		objs := apply.Objects{Dynamic: cl.Dynamic, Mapper: cl.Mapper}
+		res.Outcomes, err = apply.Apply(ctx, h, c.stack, apply.Options{Out: &log, Objects: &objs})
+		res.Log = log.String()
+		return err
+	})
+	return res, err
+}
+
+func (c *uiCluster) History(_ context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error) {
+	if c.stack == nil {
+		return nil, server.ErrNoStack
+	}
+	h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
+	if err != nil {
+		return nil, err
+	}
+	return apply.History(h, c.stack, id)
+}
+
+func (c *uiCluster) Rollback(ctx context.Context, as rest.ImpersonationConfig, id string, to int) (apply.RollbackResult, error) {
+	var res apply.RollbackResult
+	err := c.exclusive(ctx, func(ctx context.Context) error {
+		h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
+		if err != nil {
+			return err
+		}
+		res, err = apply.Rollback(ctx, h, c.stack, id, apply.RollbackOptions{To: to})
+		return err
+	})
+	return res, err
 }
 
 // Graph subscribes to the identity's graph watch. The watch keeps running for

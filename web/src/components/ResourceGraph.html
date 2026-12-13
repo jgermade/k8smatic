@@ -294,6 +294,7 @@
       :node="selection"
       :live="live"
       :changes="changes"
+      @changed="$emit('changed')"
       @close="selected = ''"
       @expand="toggle($event.detail)"
     />

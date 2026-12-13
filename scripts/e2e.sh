@@ -6,6 +6,8 @@
 #   E2E_KUBECONFIG=~/k.yaml make e2e # against a real cluster (cluster view too)
 #   E2E_KUBECONFIG=~/k.yaml E2E_STACK=stack.yaml make e2e
 #                                    # ...and compare it with a stack file
+#   E2E_WORKLOAD=apps/Deployment/ns/name  (with E2E_STACK) a Deployment of the
+#                                    stack to scale, roll back and apply again
 #
 # Without E2E_KUBECONFIG the UI points at an unreachable API server: every auth
 # flow is exercised, and the cluster view shows its error state.
@@ -87,6 +89,7 @@ E2E_BASE="http://localhost:$ui_port" \
 	E2E_SMTP_PORT="$smtp_port" \
 	E2E_CLUSTER=${E2E_KUBECONFIG:+real} \
 	E2E_WITH_STACK=${E2E_STACK:+yes} \
+	E2E_WORKLOAD=${E2E_WORKLOAD:-} \
 	sh -c 'cd web && npx playwright test "$@"' e2e "$@" || {
 	status=$?
 	echo "--- k8smatic ui log" >&2

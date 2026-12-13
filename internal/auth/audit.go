@@ -54,3 +54,12 @@ func (a *FileAuditor) Record(e Event) {
 		a.OnError(err)
 	}
 }
+
+// Record adds an event to the service's audit log, for actions taken outside
+// the service (cluster actions from the web UI).
+func (s *Service) Record(e Event) {
+	if e.Time.IsZero() {
+		e.Time = s.now()
+	}
+	s.audit.Record(e)
+}

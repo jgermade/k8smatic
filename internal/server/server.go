@@ -22,6 +22,8 @@ import (
 
 	"k8s.io/client-go/rest"
 
+	"github.com/jgermade/k8smatic/internal/actions"
+	"github.com/jgermade/k8smatic/internal/apply"
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/inspect"
@@ -47,6 +49,16 @@ type Cluster interface {
 	Release(ctx context.Context, as rest.ImpersonationConfig, namespace, name string) (inspect.Release, error)
 	// Diff compares the cluster with the stack file (ErrNoStack without one).
 	Diff(ctx context.Context, as rest.ImpersonationConfig) (Plan, error)
+	// Act runs a node action (restart, scale, delete a Pod).
+	Act(ctx context.Context, as rest.ImpersonationConfig, req actions.Request) (actions.Result, error)
+	// Apply applies the stack file (ErrNoStack without one, ErrBusy while
+	// another apply or rollback runs). It must finish even if ctx ends: a
+	// closed tab must not leave a release half upgraded.
+	Apply(ctx context.Context, as rest.ImpersonationConfig) (ApplyResult, error)
+	// History and Rollback work on a release of the stack file, by
+	// namespace/name.
+	History(ctx context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error)
+	Rollback(ctx context.Context, as rest.ImpersonationConfig, id string, to int) (apply.RollbackResult, error)
 }
 
 // Options configures the server.
@@ -104,6 +116,10 @@ func (s *Server) routes() {
 	api("GET /api/inspect/logs", s.signedIn(s.withCluster(s.inspectLogs)))
 	api("GET /api/inspect/release", s.signedIn(s.withCluster(s.inspectRelease)))
 	api("GET /api/diff", s.signedIn(s.withCluster(s.diff)))
+	api("POST /api/actions", s.signedIn(s.withCluster(s.act)))
+	api("POST /api/apply", s.signedIn(s.withCluster(s.applyStack)))
+	api("GET /api/releases/{namespace}/{name}/history", s.signedIn(s.withCluster(s.releaseHistory)))
+	api("POST /api/releases/{namespace}/{name}/rollback", s.signedIn(s.withCluster(s.rollback)))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API endpoint")
 	})

@@ -6,6 +6,8 @@
   import type { ViewNode } from "../lib/graph";
   import type { ObjectChange } from "../lib/diff";
   const { diffLines, ACTION_LABEL } = await import("../lib/diff");
+  const { available } = await import("../lib/actions");
+  const [NodeActions] = await $importAll(["./NodeActions.html"]);
   import type { KubeEvent, Logs, ReleaseInfo } from "../lib/inspect";
   const { ICON, shapeFor, changeIcon } = await import("../lib/icons");
   const { errorMessage } = await import("../lib/api");
@@ -34,6 +36,10 @@
         .members.map((id) => (changes as Map<string, ObjectChange>).get(id))
         .filter((c): c is ObjectChange => !!c)
     : [];
+  $: hasActions = (() => {
+    const a = available(n());
+    return !!a.workload || a.pods.length > 0;
+  })();
   // An object that would be created does not exist yet: nothing to read.
   $: exists = n().change !== "create";
   $: tabs = [
@@ -42,6 +48,7 @@
     ...(live && exists ? ["events"] : []),
     ...(live && exists && pods.length && !n().group ? ["logs"] : []),
     ...(live && exists && rel ? ["values"] : []),
+    ...(live && exists && (rel || hasActions) ? ["actions"] : []),
   ];
   const objectName = (c: ObjectChange) =>
     `${c.kind} ${c.namespace ? c.namespace + "/" : ""}${c.name}`;
@@ -55,7 +62,7 @@
     return async (id: string, t: string, p: string, c: string) => {
       const mine = ++seq;
       const current = () => mine === seq;
-      if (t === "details" || t === "diff") return;
+      if (t === "details" || t === "diff" || t === "actions") return;
       // Read nothing else before this await: the effect would subscribe to
       // it (the node object changes with every snapshot).
       await Promise.resolve();
@@ -178,6 +185,10 @@
         <li :each="m in node.members" :key="m" class="id">{{ short(m) }}</li>
       </ul>
     </div>
+  </div>
+
+  <div :elseif="tab === 'actions'" role="tabpanel">
+    <NodeActions :node="node" :rel="rel" @changed="$emit('changed')" />
   </div>
 
   <div :elseif="tab === 'diff'" role="tabpanel">
