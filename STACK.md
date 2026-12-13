@@ -29,6 +29,7 @@ internal/web/        HTTP handler + embedded UI (dist/ is build output)
 internal/auth/       users, roles, setup token, email codes, sessions, SMTP, audit log (no HTTP)
 internal/server/     JSON API under /api, cross-site checks, impersonation, RBAC bindings
 internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit, kubeconfig
+internal/helmcli/    optional helm CLI for manual use: pinned to the SDK version, tarball checksums
 internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness; Uninstall
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
@@ -169,6 +170,12 @@ Apply internals:
   printed.
 - Version changes are checked against the installed version: no downgrades, at most
   one minor per run.
+- Helm: k8smatic embeds the Helm 4 SDK and never runs a helm binary (owner's
+  decision, 2026-12-13). `init --helm-cli` (setup.sh asks) also installs the helm CLI
+  for manual use. It is pinned to the SDK version in go.mod (a test enforces it) and
+  its tarball sha256 is compiled in. `/var/lib/k8smatic/helm-cli` records that
+  k8smatic installed it, so later inits keep it updated and `uninstall --local`
+  removes it. A helm installed some other way is never touched.
 
 ## Web access and auth
 

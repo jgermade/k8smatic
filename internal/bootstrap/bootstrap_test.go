@@ -43,6 +43,7 @@ type fakeHost struct {
 	state    state
 	readyz   string // output of the readiness probe
 	version  string // output of `k3s --version`
+	helm     string // output of the helm CLI state command
 	commands []string
 	inputs   map[string]string // command -> stdin
 }
@@ -77,6 +78,8 @@ func (f *fakeHost) RunInput(_ context.Context, cmd string, input []byte) (remote
 		return remote.Result{Stdout: out}, nil
 	case strings.Contains(cmd, "/readyz"):
 		return remote.Result{Stdout: f.readyz}, nil
+	case strings.Contains(cmd, "--k8smatic-helm--"):
+		return remote.Result{Stdout: f.helm}, nil
 	case strings.Contains(cmd, "--version"):
 		return remote.Result{Stdout: f.version}, nil
 	case strings.Contains(cmd, "cat ") && strings.Contains(cmd, k3s.KubeconfigPath):

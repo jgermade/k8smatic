@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jgermade/k8smatic/internal/helmcli"
 	"github.com/jgermade/k8smatic/internal/k3s"
 	"github.com/jgermade/k8smatic/internal/preflight"
 	"github.com/jgermade/k8smatic/internal/remote"
@@ -38,6 +39,10 @@ type Options struct {
 	// Confirm. Adopting keeps the k3s settings, its version and the bundled
 	// Traefik; k8smatic writes its own unit and config holding them.
 	TakeOver bool
+	// HelmCLI installs the helm command line tool (pinned, sha256 verified)
+	// for manual use. A helm k8smatic installed before keeps being updated;
+	// one installed some other way is never touched.
+	HelmCLI bool
 	// Confirm is asked before adopting a k3s and before firewall changes;
 	// nil or false aborts them.
 	Confirm func(prompt string) bool
@@ -241,6 +246,13 @@ func Init(ctx context.Context, r remote.Runner, opts Options) (Result, error) {
 	opts.K3sVersion = version
 
 	steps := plan(h, facts, st, opts, artifact, adopted)
+	helmStep, err := planHelmCLI(ctx, h, facts, opts.HelmCLI, out)
+	if err != nil {
+		return res, err
+	}
+	if helmStep != nil {
+		steps = append(steps, *helmStep)
+	}
 	if foreign && !opts.TakeOver {
 		var changes []string
 		for _, s := range steps {
@@ -584,4 +596,62 @@ func dedup(items []string) []string {
 		}
 	}
 	return out
+}
+
+// helmState reads which helm CLI the host has: the version k8smatic recorded
+// when it installed one ("" if it did not), and whether any helm exists.
+func helmState(ctx context.Context, h host) (marker string, present bool, err error) {
+	out, err := h.run(ctx, "cat "+helmcli.MarkerPath+" 2>/dev/null; echo '--k8smatic-helm--'; "+
+		"test -e "+helmcli.BinaryPath+" && echo present; true")
+	if err != nil {
+		return "", false, fmt.Errorf("reading the helm CLI state: %w", err)
+	}
+	m, rest, _ := strings.Cut(out, "--k8smatic-helm--")
+	return strings.TrimSpace(m), strings.TrimSpace(rest) == "present", nil
+}
+
+// planHelmCLI returns the step that installs or updates the helm CLI, or nil.
+func planHelmCLI(ctx context.Context, h host, facts preflight.Facts, want bool, out io.Writer) (*step, error) {
+	marker, present, err := helmState(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case !want && marker == "":
+		return nil, nil
+	case marker == helmcli.Version && present:
+		return nil, nil
+	case present && marker == "":
+		fmt.Fprintf(out, "A helm CLI that k8smatic did not install is at %s: leaving it as is.\n", helmcli.BinaryPath)
+		return nil, nil
+	}
+	a, err := helmcli.For(facts["arch"])
+	if err != nil {
+		return nil, err
+	}
+	return &step{
+		desc: "install the helm CLI " + helmcli.Version + " (sha256 verified)",
+		run:  func(ctx context.Context) error { _, err := h.run(ctx, helmScript(facts["downloader"], a)); return err },
+	}, nil
+}
+
+// helmScript downloads the helm tarball, checks the pinned checksum, puts
+// the binary in place and records that k8smatic installed it.
+func helmScript(downloader string, a helmcli.Artifact) string {
+	fetch := "curl -fsSL --retry 3 -o \"$tmp/helm.tgz\" " + shellQuote(a.URL)
+	if downloader == "wget" {
+		fetch = "wget -q -O \"$tmp/helm.tgz\" " + shellQuote(a.URL)
+	}
+	marker := helmcli.MarkerPath
+	return `set -e
+command -v tar >/dev/null 2>&1 || { echo "tar is needed to install the helm CLI" >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+` + fetch + `
+echo ` + shellQuote(a.SHA256+"  ") + `"$tmp/helm.tgz" | sha256sum -c - >/dev/null
+tar -xzf "$tmp/helm.tgz" -C "$tmp" ` + shellQuote(a.Member) + `
+chmod 0755 "$tmp/` + a.Member + `"
+mv "$tmp/` + a.Member + `" ` + helmcli.BinaryPath + `
+mkdir -p ` + marker[:strings.LastIndex(marker, "/")] + `
+echo ` + shellQuote(helmcli.Version) + ` > ` + marker
 }

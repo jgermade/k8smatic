@@ -50,7 +50,7 @@ release v0.0.1
 : >"$W/log"
 
 # Install, unattended, with a domain.
-check "install succeeds" setup K8SMATIC_ACTION=install K8SMATIC_DOMAIN=k8s.example.com K8SMATIC_ACME_EMAIL=me@example.com K8SMATIC_YES=1
+check "install succeeds" setup K8SMATIC_ACTION=install K8SMATIC_DOMAIN=k8s.example.com K8SMATIC_ACME_EMAIL=me@example.com K8SMATIC_YES=1 K8SMATIC_HELM_CLI=0
 check "binary installed" test -x "$W/prefix/bin/k8smatic"
 check "init adopts without asking with K8SMATIC_YES" logged "init --local --take-over-k3s --yes"
 check "install gets the domain" logged "install --domain k8s.example.com --acme-email me@example.com"
@@ -71,13 +71,13 @@ check "update keeps the domain" logged "install"
 # Reinstall keeping the domain, chosen from the menu on the terminal.
 : >"$W/log"
 printf '2\n' >"$W/tty"
-check "menu reinstall (domain from variable)" setup K8SMATIC_TTY="$W/tty" K8SMATIC_DOMAIN=keep
+check "menu reinstall (domain from variable)" setup K8SMATIC_TTY="$W/tty" K8SMATIC_DOMAIN=keep K8SMATIC_HELM_CLI=0
 check "reinstall keeps the domain" logged "install"
 check "menu shows the installed version" grep -q "k8smatic v0.0.2 is installed" "$W/out"
 
 # A tampered binary is never installed.
 echo tampered >>"$W/dl/v0.0.2/k8smatic-linux-$ARCH"
-check "checksum mismatch refused" fails setup K8SMATIC_ACTION=reinstall K8SMATIC_DOMAIN=none
+check "checksum mismatch refused" fails setup K8SMATIC_ACTION=reinstall K8SMATIC_DOMAIN=none K8SMATIC_HELM_CLI=0
 check "the error names the mismatch" grep -q "checksum mismatch" "$W/out"
 release v0.0.2
 
@@ -89,8 +89,10 @@ check "binary removed" test ! -e "$W/prefix/bin/k8smatic"
 
 # Fresh install without a domain, then uninstall removing k3s.
 : >"$W/log"
-check "install without a domain" setup K8SMATIC_ACTION=install K8SMATIC_DOMAIN=none K8SMATIC_YES=1
+check "install without a domain" setup K8SMATIC_ACTION=install K8SMATIC_DOMAIN=none K8SMATIC_YES=1 K8SMATIC_HELM_CLI=1
 check "install uses the tunnel" logged "install --no-domain"
+check "the helm CLI is asked for" logged "init --local --take-over-k3s --yes --helm-cli"
+check "no terminal, no helm answer: refused" fails setup K8SMATIC_ACTION=reinstall K8SMATIC_DOMAIN=none
 check "uninstall removing k3s" setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=1
 check "uninstall passes --remove-k3s" logged "uninstall --local --remove-k3s"
 

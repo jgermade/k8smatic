@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/jgermade/k8smatic/internal/helmcli"
 	"github.com/jgermade/k8smatic/internal/k3s"
 	"github.com/jgermade/k8smatic/internal/preflight"
 	"github.com/jgermade/k8smatic/internal/remote"
@@ -88,20 +89,29 @@ func Uninstall(ctx context.Context, r remote.Runner, opts UninstallOptions) ([]s
 	if err != nil {
 		return nil, err
 	}
-	var desc, script string
+	type action struct{ desc, script string }
+	var actions []action
 	switch {
 	case own == K3sAdopted:
-		desc, script = "restore the original k3s config and unit from "+k3s.BackupDir, restoreScript
+		actions = append(actions, action{"restore the original k3s config and unit from " + k3s.BackupDir, restoreScript})
 	case own == K3sInstalled && opts.RemoveK3s:
-		desc, script = "remove k3s and its data", removeScript
-	default:
-		return nil, nil
+		actions = append(actions, action{"remove k3s and its data", removeScript})
 	}
-	fmt.Fprintf(out, "→ %s\n", desc)
-	if _, err := h.run(ctx, script); err != nil {
-		return nil, fmt.Errorf("%s: %w", desc, err)
+	if marker, _, err := helmState(ctx, h); err != nil {
+		return nil, err
+	} else if marker != "" {
+		actions = append(actions, action{"remove the helm CLI k8smatic installed",
+			"rm -f " + helmcli.BinaryPath + " " + helmcli.MarkerPath})
 	}
-	return []string{desc}, nil
+	var done []string
+	for _, a := range actions {
+		fmt.Fprintf(out, "→ %s\n", a.desc)
+		if _, err := h.run(ctx, a.script); err != nil {
+			return done, fmt.Errorf("%s: %w", a.desc, err)
+		}
+		done = append(done, a.desc)
+	}
+	return done, nil
 }
 
 // restoreScript puts back what backupScript saved. A config that did not

@@ -54,7 +54,7 @@ the Kubernetes Secret store, which moves to M3 with in-cluster mode.
   cluster's own ingress class and cert-manager are reused, so an adopted k3s keeps its
   bundled Traefik. Without a domain, an SSH tunnel. Done 2026-12-13.
 - One-line setup: `site/setup.sh` on GitHub Pages (install, reinstall, update,
-  uninstall), `init --local`, `uninstall`. Release workflow (manual bump, GitHub
+  uninstall), `init --local`, `uninstall`, optional helm CLI (`init --helm-cli`). Release workflow (manual bump, GitHub
   release with binaries, GHCR image, Pages). Moved from M5. Done 2026-12-13; the first
   release and a real server run need the owner.
 - `init` adopts a k3s it did not install (asks first, or `--take-over-k3s`): keeps its

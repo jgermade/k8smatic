@@ -184,6 +184,20 @@ func TestInitCommandLocal(t *testing.T) {
 	}
 }
 
+func TestInitCommandHelmCLI(t *testing.T) {
+	h, _ := setupInit(t, readyHost, "")
+	if code, out, errOut := initCmd("--local", "--helm-cli"); code != 0 {
+		t.Fatalf("code = %d\n%s\n%s", code, out, errOut)
+	}
+	found := false
+	for _, c := range h.commands {
+		found = found || strings.Contains(c, "get.helm.sh") && strings.Contains(c, "sha256sum -c")
+	}
+	if !found {
+		t.Error("--helm-cli did not install the verified helm CLI")
+	}
+}
+
 func TestInitCommandUsage(t *testing.T) {
 	setupInit(t, readyHost, "")
 	for _, args := range [][]string{{}, {"a", "b"}, {"--name", "Bad_Name", "vps"}} {

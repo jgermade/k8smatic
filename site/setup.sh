@@ -11,6 +11,8 @@
 #   K8SMATIC_ACME_EMAIL  Let's Encrypt account email (with a domain)
 #   K8SMATIC_KEEP_DATA   uninstall: 1 keeps the users and settings
 #   K8SMATIC_REMOVE_K3S  uninstall: 1 removes a k3s that k8smatic installed
+#   K8SMATIC_HELM_CLI    install/reinstall: 1 also installs the helm CLI for
+#                        manual use (k8smatic itself embeds Helm)
 #   K8SMATIC_YES         1 accepts k8smatic init's questions (adopting a k3s,
 #                        firewall changes)
 #
@@ -143,9 +145,23 @@ run_k8smatic() {
   fi
 }
 
+# ask_helm_cli: sets helm_cli to 1 when the helm CLI should be installed.
+ask_helm_cli() {
+  helm_cli="${K8SMATIC_HELM_CLI:-}"
+  if [ -z "$helm_cli" ]; then
+    [ -r "$TTY" ] || fail "no terminal to ask about the helm CLI: set K8SMATIC_HELM_CLI"
+    info ""
+    info "k8smatic embeds Helm and does not need the helm command. It can also install"
+    info "the helm CLI (same version, checksum verified) if you want to use it by hand."
+    helm_cli=0
+    yes_no "Install the helm CLI too? [y/N]" n && helm_cli=1
+  fi
+}
+
 deploy() { # DOMAIN EMAIL
   init_flags=""
   [ "${K8SMATIC_YES:-}" = 1 ] && init_flags="--take-over-k3s --yes"
+  [ "${helm_cli:-0}" = 1 ] && init_flags="$init_flags --helm-cli"
   bold "Preparing k3s on this server..."
   # shellcheck disable=SC2086 # init_flags is a list of flags
   run_k8smatic init --local $init_flags
@@ -160,6 +176,7 @@ deploy() { # DOMAIN EMAIL
 do_install() {
   version="${K8SMATIC_VERSION:-$(latest_version)}"
   ask_domain none
+  ask_helm_cli
   install_binary "$version"
   deploy "$domain" "$email"
 }
@@ -183,6 +200,7 @@ do_reinstall() {
   current="$("$BIN" version)"
   version="${K8SMATIC_VERSION:-$current}"
   ask_domain keep
+  ask_helm_cli
   install_binary "$version"
   deploy "$domain" "$email"
 }

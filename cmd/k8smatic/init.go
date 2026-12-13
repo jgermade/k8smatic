@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/jgermade/k8smatic/internal/bootstrap"
+	"github.com/jgermade/k8smatic/internal/helmcli"
 	"github.com/jgermade/k8smatic/internal/k3s"
 	"github.com/jgermade/k8smatic/internal/preflight"
 	"github.com/jgermade/k8smatic/internal/remote"
@@ -59,6 +60,7 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	version := fs.String("k3s-version", "", "k3s version to install (pinned: "+strings.Join(k3s.Versions(), ", ")+"; default: the installed one for an adopted k3s, else "+k3s.DefaultVersion+")")
 	upstreamDNS := fs.String("upstream-dns", "", "comma-separated DNS servers for CoreDNS, when the host uses a local resolver")
 	yes := fs.Bool("yes", false, "apply firewall changes without asking")
+	helmCLI := fs.Bool("helm-cli", false, "also install the helm CLI "+helmcli.Version+" (pinned, sha256 verified) for manual use; k8smatic itself embeds Helm")
 	local := fs.Bool("local", false, "install on this machine instead of over SSH (run as root on the server)")
 	takeOver := fs.Bool("take-over-k3s", false, "adopt a k3s that k8smatic did not install without asking (its settings, version and Traefik are kept)")
 	file := fs.String("f", "", "stack file: read the target, name and k3s settings from its cluster section")
@@ -173,6 +175,7 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		K3sVersion:  *version,
 		UpstreamDNS: dns,
 		TakeOver:    *takeOver,
+		HelmCLI:     *helmCLI,
 		Out:         stdout,
 		Confirm: func(prompt string) bool {
 			fmt.Fprintln(stdout, prompt)
