@@ -224,3 +224,44 @@ func TestValues(t *testing.T) {
 		t.Error("missing values file must fail")
 	}
 }
+
+func TestValidateInCluster(t *testing.T) {
+	ok, err := Parse([]byte(`apiVersion: k8smatic/v1
+kind: Stack
+metadata: {name: main}
+repositories: [{name: bitnami, url: "https://charts.example.com"}]
+releases:
+  - {name: web, namespace: apps, chart: bitnami/nginx, version: 1.2.3, values: {a: 1}, set: [{name: b, value: 2}]}
+  - {name: db, namespace: apps, chart: "oci://registry.example.com/charts/db", version: 1.0.0}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ok.ValidateInCluster("k8smatic"); err != nil {
+		t.Errorf("valid stack refused: %v", err)
+	}
+
+	bad, err := Parse([]byte(`apiVersion: k8smatic/v1
+kind: Stack
+metadata: {name: k8smatic}
+releases:
+  - name: web
+    namespace: apps
+    chart: ./charts/web
+    version: 1.0.0
+    valuesFiles: [/var/run/secrets/kubernetes.io/serviceaccount/token]
+    set: [{name: a, env: HOME}, {name: b, file: /etc/passwd}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = bad.ValidateInCluster("k8smatic")
+	if err == nil {
+		t.Fatal("accepted")
+	}
+	for _, want := range []string{"reserved", "local charts", "valuesFiles", "set[0]", "set[1]"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in:\n%v", want, err)
+		}
+	}
+}

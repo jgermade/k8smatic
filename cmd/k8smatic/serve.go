@@ -18,6 +18,7 @@ import (
 
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/server"
+	"github.com/jgermade/k8smatic/internal/stackstore"
 	"github.com/jgermade/k8smatic/internal/web"
 )
 
@@ -91,8 +92,10 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	handler := server.New(server.Options{
-		Auth:    svc,
-		Cluster: &uiCluster{cacheDir: *cache, log: log}, // no kubeconfig: in-cluster config
+		Auth: svc,
+		// No kubeconfig: in-cluster config. The stack is a ConfigMap next to
+		// the auth Secrets, edited from the UI.
+		Cluster: &uiCluster{cacheDir: *cache, log: log, stacks: clusterStack{stackstore.ConfigMap{Namespace: *namespace}}},
 		UI:      web.Handler(),
 		Hosts:   []string{u.Host},
 		Secure:  u.Scheme == "https",

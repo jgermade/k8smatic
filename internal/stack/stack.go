@@ -341,3 +341,34 @@ func (s *Stack) RepositoryURL(name string) (string, bool) {
 	}
 	return "", false
 }
+
+// ValidateInCluster checks what a stack kept in the cluster (edited from the
+// in-cluster UI) may not do, on top of Validate: it is applied by a server
+// pod, so it must not read that pod's files or environment (its service
+// account token lives there). Charts come from repositories or OCI
+// registries, values are inline. reserved lists stack names in use by
+// k8smatic itself.
+func (s *Stack) ValidateInCluster(reserved ...string) error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	for _, name := range reserved {
+		if s.Metadata.Name == name {
+			add("metadata.name %q is reserved for k8smatic's own releases: pick another name", name)
+		}
+	}
+	for i, r := range s.Releases {
+		at := fmt.Sprintf("releases[%d] (%s)", i, r.ID())
+		if r.ChartKind() == LocalChart {
+			add("%s.chart: local charts are not available in the cluster: use a repository or an oci:// chart", at)
+		}
+		if len(r.ValuesFiles) > 0 {
+			add("%s.valuesFiles: not available in the cluster: put the values inline", at)
+		}
+		for j, set := range r.Set {
+			if set.Env != "" || set.File != "" {
+				add("%s.set[%d]: env and file are not available in the cluster: use value", at, j)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}

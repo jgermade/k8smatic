@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"github.com/jgermade/k8smatic/internal/actions"
 	"github.com/jgermade/k8smatic/internal/apply"
 	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/stackstore"
 )
 
 // ErrBusy is returned while another apply or rollback is running.
@@ -36,7 +38,12 @@ func (s *Server) actionError(w http.ResponseWriter, u auth.User, what string, er
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, apply.ErrUnknownRelease):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrNoStack), errors.Is(err, ErrBusy), errors.Is(err, apply.ErrRefused):
+	case errors.Is(err, ErrNoStack), errors.Is(err, ErrBusy), errors.Is(err, apply.ErrRefused),
+		errors.Is(err, stackstore.ErrNoStack), errors.Is(err, stackstore.ErrConflict),
+		errors.Is(err, stackstore.ErrReadOnly):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.As(err, new(*stackstore.InvalidError)):
+		// A stored stack that no longer validates: say what is wrong.
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.clusterError(w, u, what, err)
@@ -73,7 +80,8 @@ func (s *Server) applyStack(w http.ResponseWriter, r *http.Request, u auth.User)
 	res, err := s.opts.Cluster.Apply(r.Context(), Impersonation(u))
 	s.audit(u, "stack.apply", "", fmt.Sprintf("%d releases", len(res.Outcomes)), err)
 	if err != nil {
-		if errors.Is(err, ErrNoStack) || errors.Is(err, ErrBusy) {
+		if errors.Is(err, ErrNoStack) || errors.Is(err, ErrBusy) || errors.Is(err, stackstore.ErrNoStack) ||
+			errors.As(err, new(*stackstore.InvalidError)) {
 			s.actionError(w, u, "apply", err)
 			return
 		}
@@ -116,4 +124,51 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, u auth.User) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) getStack(w http.ResponseWriter, r *http.Request, u auth.User) {
+	doc, err := s.opts.Cluster.StackDoc(r.Context(), Impersonation(u))
+	if err != nil {
+		s.actionError(w, u, "stack", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+// maxStack bounds a saved stack; ConfigMaps hold at most 1 MiB anyway.
+const maxStack = 256 << 10
+
+func (s *Server) putStack(w http.ResponseWriter, r *http.Request, u auth.User) {
+	var req struct {
+		Text    string `json:"text"`
+		Version string `json:"version"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxStack+4096)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if len(req.Text) > maxStack {
+		writeError(w, http.StatusRequestEntityTooLarge, "the stack is larger than 256 KB")
+		return
+	}
+	doc, err := s.opts.Cluster.SaveStack(r.Context(), Impersonation(u), req.Text, req.Version)
+	var invalid *stackstore.InvalidError
+	if errors.As(err, &invalid) {
+		// Not saved, nothing changed: no audit entry.
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "the stack is not valid", "problems": invalid.Problems})
+		return
+	}
+	target := doc.Location
+	if target == "" {
+		target = "stack"
+	}
+	s.audit(u, "stack.edit", target, fmt.Sprintf("%d bytes", len(req.Text)), err)
+	if err != nil {
+		s.actionError(w, u, "save stack", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/inspect"
+	"github.com/jgermade/k8smatic/internal/stackstore"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -59,6 +60,10 @@ type Cluster interface {
 	// namespace/name.
 	History(ctx context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error)
 	Rollback(ctx context.Context, as rest.ImpersonationConfig, id string, to int) (apply.RollbackResult, error)
+	// StackDoc and SaveStack back the Stack page: the stack file (read-only)
+	// or the in-cluster ConfigMap (editable).
+	StackDoc(ctx context.Context, as rest.ImpersonationConfig) (stackstore.Doc, error)
+	SaveStack(ctx context.Context, as rest.ImpersonationConfig, text, version string) (stackstore.Doc, error)
 }
 
 // Options configures the server.
@@ -118,6 +123,8 @@ func (s *Server) routes() {
 	api("GET /api/diff", s.signedIn(s.withCluster(s.diff)))
 	api("POST /api/actions", s.signedIn(s.withCluster(s.act)))
 	api("POST /api/apply", s.signedIn(s.withCluster(s.applyStack)))
+	api("GET /api/stack", s.signedIn(s.withCluster(s.getStack)))
+	api("PUT /api/stack", s.signedIn(s.withCluster(s.putStack)))
 	api("GET /api/releases/{namespace}/{name}/history", s.signedIn(s.withCluster(s.releaseHistory)))
 	api("POST /api/releases/{namespace}/{name}/rollback", s.signedIn(s.withCluster(s.rollback)))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

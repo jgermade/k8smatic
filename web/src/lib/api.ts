@@ -42,6 +42,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The whole error answer, for endpoints that add details. */
+    readonly data?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -66,7 +68,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
       data && typeof data === "object" && "error" in data && typeof data.error === "string"
         ? data.error
         : `request failed (${resp.status})`;
-    throw new ApiError(resp.status, msg);
+    throw new ApiError(resp.status, msg, data);
   }
   return data as T;
 }

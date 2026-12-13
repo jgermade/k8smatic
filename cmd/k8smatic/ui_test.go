@@ -19,6 +19,8 @@ import (
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/server"
 	"github.com/jgermade/k8smatic/internal/stack"
+	"github.com/jgermade/k8smatic/internal/stackstore"
+	"github.com/jgermade/k8smatic/internal/status"
 )
 
 type syncBuffer struct {
@@ -177,13 +179,23 @@ func TestUISetupEndToEnd(t *testing.T) {
 }
 
 func TestUIClusterDiffNeedsAStack(t *testing.T) {
+	stubClients(t)
 	c := &uiCluster{}
 	if _, err := c.Diff(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrNoStack) {
 		t.Errorf("err = %v, want ErrNoStack", err)
 	}
 }
 
+// stubClients makes uiCluster's clients empty, for tests that do not reach
+// the cluster.
+func stubClients(t *testing.T) {
+	orig := newClientsAs
+	newClientsAs = func(string, string, rest.ImpersonationConfig) (status.Clients, error) { return status.Clients{}, nil }
+	t.Cleanup(func() { newClientsAs = orig })
+}
+
 func TestUIClusterApplyIsExclusive(t *testing.T) {
+	stubClients(t)
 	c := &uiCluster{}
 	if _, err := c.Apply(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrNoStack) {
 		t.Errorf("no stack: %v", err)
@@ -191,7 +203,7 @@ func TestUIClusterApplyIsExclusive(t *testing.T) {
 	if _, err := c.Rollback(context.Background(), rest.ImpersonationConfig{}, "a/b", 0); !errors.Is(err, server.ErrNoStack) {
 		t.Errorf("no stack: %v", err)
 	}
-	c.stack = &stack.Stack{}
+	c.stacks = fixedStack{&stack.Stack{}}
 	c.busy.Lock()
 	if _, err := c.Apply(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrBusy) {
 		t.Errorf("busy: %v", err)
@@ -204,5 +216,42 @@ func TestUIClusterApplyIsExclusive(t *testing.T) {
 	err := c.exclusive(ctx, func(ctx context.Context) error { return ctx.Err() })
 	if err != nil {
 		t.Errorf("detached context: %v", err)
+	}
+}
+
+func TestUIClusterStackSources(t *testing.T) {
+	stubClients(t)
+	ctx := context.Background()
+	as := rest.ImpersonationConfig{}
+
+	// ui --name: nothing to show or save.
+	c := &uiCluster{}
+	if d, err := c.StackDoc(ctx, as); err != nil || d.Source != stackstore.SourceNone {
+		t.Errorf("none: %+v %v", d, err)
+	}
+
+	// ui -f: the file, read on every use, read-only.
+	path := filepath.Join(t.TempDir(), "stack.yaml")
+	os.WriteFile(path, []byte("apiVersion: k8smatic/v1\nkind: Stack\nmetadata: {name: one}\n"), 0o644)
+	c = &uiCluster{stacks: fileStack{stackstore.File{Path: path}}}
+	if d, err := c.StackDoc(ctx, as); err != nil || d.Editable || !strings.Contains(d.Text, "name: one") {
+		t.Errorf("file: %+v %v", d, err)
+	}
+	os.WriteFile(path, []byte("apiVersion: k8smatic/v1\nkind: Stack\nmetadata: {name: two}\n"), 0o644)
+	if s, err := c.loadStack(ctx, status.Clients{}); err != nil || s.Metadata.Name != "two" {
+		t.Errorf("file not re-read: %v %v", s, err)
+	}
+	if _, err := c.SaveStack(ctx, as, "x", ""); !errors.Is(err, stackstore.ErrReadOnly) {
+		t.Errorf("file save: %v", err)
+	}
+	if c.getenv() == nil {
+		t.Error("no getenv")
+	}
+
+	// In the cluster, env entries never read the pod's environment.
+	t.Setenv("K8SMATIC_TEST_SECRET", "x")
+	c = &uiCluster{stacks: clusterStack{stackstore.ConfigMap{Namespace: "k8smatic"}}}
+	if _, ok := c.getenv()("K8SMATIC_TEST_SECRET"); ok {
+		t.Error("the in-cluster stack can read the pod's environment")
 	}
 }

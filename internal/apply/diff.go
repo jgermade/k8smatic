@@ -141,13 +141,13 @@ func Diff(ctx context.Context, h Helm, objs Objects, s *stack.Stack, opts DiffOp
 		return out, err
 	}
 	for _, rel := range orphans {
-		out = append(out, ReleaseDiff{ID: rel.Namespace + "/" + rel.Name, Orphan: true})
+		out = append(out, ReleaseDiff{ID: rel.Namespace + "/" + rel.Name, Orphan: true, Changes: []ObjectChange{}})
 	}
 	return out, nil
 }
 
 func diffRelease(ctx context.Context, h Helm, objs Objects, s *stack.Stack, r stack.Release, values map[string]any) (ReleaseDiff, error) {
-	d := ReleaseDiff{ID: r.ID()}
+	d := ReleaseDiff{ID: r.ID(), Changes: []ObjectChange{}}
 	cfg, err := h.Config(r.Namespace)
 	if err != nil {
 		return d, err

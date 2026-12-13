@@ -27,6 +27,7 @@ import (
 	"github.com/jgermade/k8smatic/internal/inspect"
 	"github.com/jgermade/k8smatic/internal/server"
 	"github.com/jgermade/k8smatic/internal/stack"
+	"github.com/jgermade/k8smatic/internal/stackstore"
 	"github.com/jgermade/k8smatic/internal/status"
 	"github.com/jgermade/k8smatic/internal/web"
 )
@@ -95,6 +96,10 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			*name = s.Metadata.Name
 		}
 	}
+	var source stackSource = noStack{}
+	if path != "" {
+		source = fileStack{stackstore.File{Path: path}}
+	}
 	if *name == "" {
 		fmt.Fprintln(stderr, "error: pass -f stack.yaml or --name")
 		return 2
@@ -156,7 +161,7 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	base = "http://" + net.JoinHostPort("localhost", portOf(addr))
 	handler := server.New(server.Options{
 		Auth:    svc,
-		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stack: s, log: log},
+		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stacks: source, log: log},
 		UI:      web.Handler(),
 		Hosts:   []string{addr, net.JoinHostPort("localhost", portOf(addr))},
 		Logger:  log,
@@ -196,15 +201,19 @@ func portOf(addr string) string {
 	return p
 }
 
-// newHelmAs builds Helm clients for a web user; replaced in tests.
-var newHelmAs = apply.NewHelmAs
+// newHelmAs and newClientsAs build clients for a web user; replaced in tests.
+var (
+	newHelmAs    = apply.NewHelmAs
+	newClientsAs = status.NewClientsAs
+)
 
 // uiCluster connects to the cluster as each web user, keeping one set of
 // clients per identity, and one shared graph watch per identity.
 type uiCluster struct {
 	kubeconfig, cacheDir string
-	stack                *stack.Stack
-	log                  *slog.Logger
+	// stacks is where the stack comes from; nil means none.
+	stacks stackSource
+	log    *slog.Logger
 
 	mu      sync.Mutex
 	clients map[string]status.Clients
@@ -220,7 +229,7 @@ func (c *uiCluster) clientsFor(as rest.ImpersonationConfig) (status.Clients, err
 	if cl, ok := c.clients[key]; ok {
 		return cl, nil
 	}
-	cl, err := status.NewClientsAs(c.kubeconfig, c.cacheDir, as)
+	cl, err := newClientsAs(c.kubeconfig, c.cacheDir, as)
 	if err != nil {
 		return status.Clients{}, err
 	}
@@ -236,7 +245,42 @@ func (c *uiCluster) Status(ctx context.Context, as rest.ImpersonationConfig) (st
 	if err != nil {
 		return status.Report{}, err
 	}
-	return status.Get(ctx, cl, c.stack)
+	s, err := c.loadStack(ctx, cl)
+	if errors.Is(err, server.ErrNoStack) || errors.Is(err, stackstore.ErrNoStack) {
+		s, err = nil, nil
+	}
+	if err != nil {
+		return status.Report{}, err
+	}
+	return status.Get(ctx, cl, s)
+}
+
+func (c *uiCluster) source() stackSource {
+	if c.stacks == nil {
+		return noStack{}
+	}
+	return c.stacks
+}
+
+func (c *uiCluster) loadStack(ctx context.Context, cl status.Clients) (*stack.Stack, error) {
+	return c.source().Load(ctx, cl)
+}
+
+// StackDoc and SaveStack back the Stack page.
+func (c *uiCluster) StackDoc(ctx context.Context, as rest.ImpersonationConfig) (stackstore.Doc, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return stackstore.Doc{}, err
+	}
+	return c.source().Doc(ctx, cl)
+}
+
+func (c *uiCluster) SaveStack(ctx context.Context, as rest.ImpersonationConfig, text, version string) (stackstore.Doc, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return stackstore.Doc{}, err
+	}
+	return c.source().Save(ctx, cl, text, version)
 }
 
 func (c *uiCluster) Events(ctx context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error) {
@@ -270,10 +314,11 @@ func (c *uiCluster) Release(_ context.Context, as rest.ImpersonationConfig, name
 // Diff compares the cluster with the stack file as the web user: the Helm
 // dry run and the server-side apply dry runs are impersonated too.
 func (c *uiCluster) Diff(ctx context.Context, as rest.ImpersonationConfig) (server.Plan, error) {
-	if c.stack == nil {
-		return server.Plan{}, server.ErrNoStack
-	}
 	cl, err := c.clientsFor(as)
+	if err != nil {
+		return server.Plan{}, err
+	}
+	s, err := c.loadStack(ctx, cl)
 	if err != nil {
 		return server.Plan{}, err
 	}
@@ -281,11 +326,21 @@ func (c *uiCluster) Diff(ctx context.Context, as rest.ImpersonationConfig) (serv
 	if err != nil {
 		return server.Plan{}, err
 	}
-	diffs, err := apply.Diff(ctx, h, apply.Objects{Dynamic: cl.Dynamic, Mapper: cl.Mapper}, c.stack, apply.DiffOptions{})
+	diffs, err := apply.Diff(ctx, h, apply.Objects{Dynamic: cl.Dynamic, Mapper: cl.Mapper}, s, apply.DiffOptions{Getenv: c.getenv()})
 	if err != nil {
 		return server.Plan{}, err
 	}
-	return server.NewPlan(c.stack.Metadata.Name, diffs), nil
+	return server.NewPlan(s.Metadata.Name, diffs), nil
+}
+
+// getenv resolves `set: {env: ...}` entries: the UI process's environment
+// for a local stack file, nothing in the cluster (ValidateInCluster refuses
+// such entries there; this keeps the pod's environment out even so).
+func (c *uiCluster) getenv() func(string) (string, bool) {
+	if _, ok := c.source().(clusterStack); ok {
+		return func(string) (string, bool) { return "", false }
+	}
+	return os.LookupEnv
 }
 
 // applyTimeout bounds an apply or rollback started from the UI. It runs
@@ -302,9 +357,6 @@ func (c *uiCluster) Act(ctx context.Context, as rest.ImpersonationConfig, req ac
 
 // exclusive runs fn unless another apply or rollback is running.
 func (c *uiCluster) exclusive(ctx context.Context, fn func(context.Context) error) error {
-	if c.stack == nil {
-		return server.ErrNoStack
-	}
 	if !c.busy.TryLock() {
 		return server.ErrBusy
 	}
@@ -325,34 +377,51 @@ func (c *uiCluster) Apply(ctx context.Context, as rest.ImpersonationConfig) (ser
 		if err != nil {
 			return err
 		}
+		s, err := c.loadStack(ctx, cl)
+		if err != nil {
+			return err
+		}
 		var log bytes.Buffer
 		objs := apply.Objects{Dynamic: cl.Dynamic, Mapper: cl.Mapper}
-		res.Outcomes, err = apply.Apply(ctx, h, c.stack, apply.Options{Out: &log, Objects: &objs})
+		res.Outcomes, err = apply.Apply(ctx, h, s, apply.Options{Out: &log, Objects: &objs, Getenv: c.getenv()})
 		res.Log = log.String()
 		return err
 	})
 	return res, err
 }
 
-func (c *uiCluster) History(_ context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error) {
-	if c.stack == nil {
-		return nil, server.ErrNoStack
+func (c *uiCluster) History(ctx context.Context, as rest.ImpersonationConfig, id string) ([]apply.Revision, error) {
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.loadStack(ctx, cl)
+	if err != nil {
+		return nil, err
 	}
 	h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
 	if err != nil {
 		return nil, err
 	}
-	return apply.History(h, c.stack, id)
+	return apply.History(h, s, id)
 }
 
 func (c *uiCluster) Rollback(ctx context.Context, as rest.ImpersonationConfig, id string, to int) (apply.RollbackResult, error) {
 	var res apply.RollbackResult
 	err := c.exclusive(ctx, func(ctx context.Context) error {
+		cl, err := c.clientsFor(as)
+		if err != nil {
+			return err
+		}
+		s, err := c.loadStack(ctx, cl)
+		if err != nil {
+			return err
+		}
 		h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
 		if err != nil {
 			return err
 		}
-		res, err = apply.Rollback(ctx, h, c.stack, id, apply.RollbackOptions{To: to})
+		res, err = apply.Rollback(ctx, h, s, id, apply.RollbackOptions{To: to})
 		return err
 	})
 	return res, err

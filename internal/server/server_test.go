@@ -20,7 +20,9 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/jgermade/k8smatic/internal/actions"
@@ -29,6 +31,7 @@ import (
 	"github.com/jgermade/k8smatic/internal/auth/passkeytest"
 	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/inspect"
+	"github.com/jgermade/k8smatic/internal/stackstore"
 	"github.com/jgermade/k8smatic/internal/status"
 )
 
@@ -65,6 +68,8 @@ type fakeCluster struct {
 	// plan answers Diff; nil means no stack file. diffErr fails it.
 	plan    *Plan
 	diffErr error
+	// stackKube backs the in-cluster stack ConfigMap.
+	stackKube kubernetes.Interface
 }
 
 func (c *fakeCluster) Act(_ context.Context, as rest.ImpersonationConfig, req actions.Request) (actions.Result, error) {
@@ -98,6 +103,27 @@ func (c *fakeCluster) Rollback(_ context.Context, as rest.ImpersonationConfig, i
 		return apply.RollbackResult{ID: id, From: 2}, fmt.Errorf("%w: revision 2 is the current one", apply.ErrRefused)
 	}
 	return apply.RollbackResult{ID: id, From: 2, To: 1, Revision: 3}, nil
+}
+
+func (c *fakeCluster) stackStore() (stackstore.ConfigMap, kubernetes.Interface) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stackKube == nil {
+		c.stackKube = kubefake.NewClientset()
+	}
+	return stackstore.ConfigMap{Namespace: "k8smatic"}, c.stackKube
+}
+
+func (c *fakeCluster) StackDoc(ctx context.Context, as rest.ImpersonationConfig) (stackstore.Doc, error) {
+	c.record(as)
+	cm, kube := c.stackStore()
+	return cm.Read(ctx, kube)
+}
+
+func (c *fakeCluster) SaveStack(ctx context.Context, as rest.ImpersonationConfig, text, version string) (stackstore.Doc, error) {
+	c.record(as)
+	cm, kube := c.stackStore()
+	return cm.Save(ctx, kube, text, version)
 }
 
 func (c *fakeCluster) Diff(_ context.Context, as rest.ImpersonationConfig) (Plan, error) {

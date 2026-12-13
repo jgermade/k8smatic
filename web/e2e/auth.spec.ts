@@ -82,6 +82,17 @@ test("the setup link makes the first owner and registers a passkey", async () =>
     await expect(owner.getByRole("alert")).toContainText("cluster request failed");
   }
 
+  // The Stack page: `k8smatic ui -f` shows the file read-only; without one
+  // it says how to start with one. (The editable ConfigMap is `serve` only.)
+  await owner.getByRole("button", { name: "Stack" }).click();
+  await expect(owner.getByRole("heading", { name: "Stack" })).toBeVisible();
+  if (env.withStack) {
+    await expect(owner.locator("pre.stack-text")).toContainText("releases:");
+    await expect(owner.locator("textarea")).toHaveCount(0);
+  } else {
+    await expect(owner.getByText("started without a stack file")).toBeVisible();
+  }
+
   await owner.getByRole("button", { name: "Account" }).click();
   await expect(owner.locator(".list li")).toHaveCount(1);
   expectClean(ownerProblems);

@@ -346,9 +346,9 @@ Security invariants:
   as `k8smatic diff`, impersonating the web user (Helm dry run and SSA dry runs), and
   returns a `server.Plan`: the per-release changes (unified diffs, Secret values
   masked) and a graph built with `graph.Build` from the rendered objects, which
-  carries no object contents. Only `k8smatic ui -f stack.yaml` has a stack file;
-  without one (and in-cluster `serve`, for now) the answer is 409 and the UI says how
-  to get one.
+  carries no object contents. The stack comes from the UI's stack source (see
+  "Stack source" below); without a stack the answer is 409 and the UI says how to get
+  one.
 - `web/src/lib/diff.ts` `overlay` lays the plan over the live graph: changed and
   removed objects keep their live node and health, objects to be created come from the
   plan's graph with `unknown` health, and plan edges that touch them are `planned`.
@@ -374,7 +374,7 @@ Security invariants:
 - Stack actions: `POST /api/apply` (the whole stack, with drift repair, never
   `--prune`), `GET /api/releases/{ns}/{name}/history`,
   `POST /api/releases/{ns}/{name}/rollback` (`{"to": 0}` = last good revision). They
-  need the UI's stack file (409 otherwise), run one at a time (409 while another
+  need a stack (409 otherwise), run one at a time (409 while another
   runs), and run detached from the request with a 30 min limit: a closed tab must not
   cut a Helm upgrade short.
 - Everything runs as the signed-in user (impersonation) and is recorded in k8smatic's
@@ -384,6 +384,28 @@ Security invariants:
   rollback are undone by the next apply (the stack file is the source of truth). The
   UI confirms every action inline (never `window.confirm` for these, so the warning is
   readable), then compares again when a comparison is open.
+
+### Stack source (decided 2026-12-13)
+
+- `k8smatic ui -f stack.yaml`: the file on that machine, read again on every compare,
+  apply and rollback. The Stack page shows it read-only (edit it there). Without `-f`
+  there is no stack and the page says how to start with one.
+- In-cluster `serve`: the ConfigMap `k8smatic/k8smatic-stack` (key `stack.yaml`,
+  label `app.kubernetes.io/managed-by=k8smatic`), edited in the Stack page.
+  `GET /api/stack` returns it (a commented starter when it does not exist yet);
+  `PUT /api/stack` (`{"text", "version"}`, 256 KB limit) writes it as the signed-in
+  user (impersonation, field manager `k8smatic-ui`) and records `stack.edit` in the
+  audit log. `version` is the ConfigMap's resourceVersion (`""` creates it): a stale
+  version is a 409 and the page offers to reload, so two editors never overwrite each
+  other silently. An invalid stack is a 422 with the list of problems and nothing is
+  written.
+- In-cluster stacks are restricted (`stack.ValidateInCluster`): no local charts, no
+  `valuesFiles`, no `set` entries from `env` or `file`, and no release named
+  `k8smatic` (the UI's own). Those would read the pod's filesystem or environment,
+  which holds the ServiceAccount token and the setup secrets. Charts come from
+  repositories or `oci://` registries and values are inline. A ConfigMap is readable
+  by anyone with ConfigMap read access in the namespace: the page says to write no
+  secrets there.
 
 ## In-cluster install and setup.sh
 

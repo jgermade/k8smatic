@@ -36,6 +36,7 @@ k8smatic ui -f stack.yaml                # web UI on http://localhost:7979 (sign
 # on the server itself
 k8smatic init --local                    # install or adopt k3s here
 k8smatic install --domain k8s.example.com --acme-email me@example.com   # in-cluster UI
+                                         # (its stack is edited in the UI's Stack page)
 k8smatic uninstall --local               # remove it (an adopted k3s gets its settings back)
 ```
 

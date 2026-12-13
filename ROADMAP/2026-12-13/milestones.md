@@ -73,7 +73,9 @@ configuration.
 Done 2026-12-13: `k8smatic diff` and drift repair in apply, `k8smatic rollback`
 (temporary until the next apply), the visual diff in the graph, node actions and
 apply / rollback from the UI. Scale and rollback are temporary by design: the stack
-file is the source of truth. Open: a stack file for the in-cluster UI.
+file is the source of truth. The in-cluster UI keeps its stack in the ConfigMap
+`k8smatic/k8smatic-stack`, edited from the Stack page (restricted: no local charts,
+values files, env or file entries).
 
 ## M5 — 0.1 release
 
