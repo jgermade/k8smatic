@@ -585,6 +585,23 @@ button.wide {
   color: var(--bad);
   background: var(--bad-soft);
 }
+.badge.chg-create {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.badge.chg-update {
+  color: var(--change);
+  background: var(--change-soft);
+}
+.badge.chg-delete {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+.badge .icon {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
 
 /* Lists and tables */
 .list {
@@ -677,6 +694,66 @@ table.users th {
 }
 .g-node.unhealthy > rect.box {
   stroke: var(--bad);
+}
+/* Visual diff (M4): added objects are dashed and tinted ok, changed ones get
+   a heavy --change frame, removed ones are dashed red and struck through.
+   Every state also has a tag with a glyph and a word. */
+.g-node.chg-create > rect.box {
+  fill: var(--ok-soft);
+  stroke: var(--ok);
+  stroke-dasharray: 5 3;
+}
+.g-node.chg-update > rect.box {
+  stroke: var(--change);
+  stroke-width: 2;
+}
+.g-node.chg-delete > rect.box {
+  stroke: var(--bad);
+  stroke-dasharray: 5 3;
+}
+.g-node.chg-delete .name {
+  text-decoration: line-through;
+}
+.g-tag > rect {
+  fill: var(--change-soft);
+  stroke: var(--change);
+}
+.g-tag > text {
+  fill: var(--change);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.g-tag > .icon {
+  color: var(--change);
+}
+.g-tag.create > rect {
+  fill: var(--ok-soft);
+  stroke: var(--ok);
+}
+.g-tag.create > text {
+  fill: var(--ok);
+}
+.g-tag.create > .icon {
+  color: var(--ok);
+}
+.g-tag.delete > rect {
+  fill: var(--bad-soft);
+  stroke: var(--bad);
+}
+.g-tag.delete > text {
+  fill: var(--bad);
+}
+.g-tag.delete > .icon {
+  color: var(--bad);
+}
+.g-edge.planned {
+  stroke: var(--ok);
+}
+.g-group.changed > rect {
+  stroke: var(--change);
 }
 .g-node.selected > rect.box {
   stroke: var(--accent);

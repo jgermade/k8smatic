@@ -64,3 +64,33 @@ test("the resource graph lays out, collapses, selects and zooms", async ({ page 
 
   expectClean(problems);
 });
+
+test("the visual diff tags changes and shows each object's diff", async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto("/styleguide/#visual-diff");
+  const graph = page.locator("#visual-diff");
+  const node = (id: string) => graph.locator(`.g-node[data-id="${id}"]`);
+
+  await expect(node("core/ConfigMap/shop/web-settings")).toHaveClass(/chg-create/);
+  await expect(node("core/ConfigMap/shop/web-settings")).toContainText("add");
+  await expect(node("apps/Deployment/shop/web")).toHaveClass(/chg-update/);
+  await expect(node("core/PersistentVolumeClaim/shop/uploads")).toContainText("remove");
+  await expect(node("core/Service/shop/web")).not.toHaveClass(/chg-/);
+  await expect(graph.locator(".g-edge.planned")).toHaveCount(1);
+  await expect(graph.locator('.g-group[data-group="rel:shop:shop/web"]')).toContainText(
+    "3 changed",
+  );
+
+  await node("apps/Deployment/shop/web").click();
+  const details = graph.getByRole("complementary", { name: "Details" });
+  await details.getByRole("tab", { name: "Diff" }).click();
+  await expect(details.locator(".dl-del")).toHaveText("-  replicas: 3");
+  await expect(details.locator(".dl-add")).toHaveText("+  replicas: 4");
+  await details.getByRole("button", { name: "Close details" }).click();
+
+  // An object that does not exist yet has nothing live to read.
+  await node("core/ConfigMap/shop/web-settings").click();
+  await expect(details.getByRole("tab")).toHaveText(["Details", "Diff"]);
+  await expect(details).toContainText("Not in the cluster yet");
+  expectClean(problems);
+});

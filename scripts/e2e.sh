@@ -4,6 +4,8 @@
 #
 #   make e2e                         # build, then run
 #   E2E_KUBECONFIG=~/k.yaml make e2e # against a real cluster (cluster view too)
+#   E2E_KUBECONFIG=~/k.yaml E2E_STACK=stack.yaml make e2e
+#                                    # ...and compare it with a stack file
 #
 # Without E2E_KUBECONFIG the UI points at an unreachable API server: every auth
 # flow is exercised, and the cluster view shows its error state.
@@ -47,8 +49,15 @@ fi
 
 # HOME and XDG_CONFIG_HOME keep users, audit log and caches out of the real ones
 # (os.UserConfigDir reads XDG on Linux and HOME on macOS).
-HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_CACHE_HOME="$work/home/.cache" \
-	"$bin" ui --name e2e --kubeconfig "$kubeconfig" --listen "127.0.0.1:$ui_port" >"$work/ui.out" 2>"$work/ui.log" &
+ui() {
+	HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_CACHE_HOME="$work/home/.cache" exec \
+		"$bin" ui "$@" --kubeconfig "$kubeconfig" --listen "127.0.0.1:$ui_port" >"$work/ui.out" 2>"$work/ui.log"
+}
+if [ -n "${E2E_STACK:-}" ]; then
+	ui -f "$E2E_STACK" &
+else
+	ui --name e2e &
+fi
 pids="$pids $!"
 
 i=0
@@ -77,6 +86,7 @@ E2E_BASE="http://localhost:$ui_port" \
 	E2E_MAILPIT="http://127.0.0.1:$mp_port" \
 	E2E_SMTP_PORT="$smtp_port" \
 	E2E_CLUSTER=${E2E_KUBECONFIG:+real} \
+	E2E_WITH_STACK=${E2E_STACK:+yes} \
 	sh -c 'cd web && npx playwright test "$@"' e2e "$@" || {
 	status=$?
 	echo "--- k8smatic ui log" >&2

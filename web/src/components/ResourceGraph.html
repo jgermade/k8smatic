@@ -1,12 +1,15 @@
-<script :setup="{ graph, live }" lang="ts">
+<script :setup="{ graph, live, changes }" lang="ts">
   // Draws a resource graph: ELK layout, namespace and release groups that
   // collapse, pan with drag, zoom with the wheel or the buttons, and a
-  // read-only details panel for the selected node.
-  import type { Graph, Layout, ViewNode } from "../lib/graph";
+  // read-only details panel for the selected node. With `changes` (the
+  // visual diff, by node ID) nodes carry their change tags and the panel
+  // shows each object's diff.
+  import type { Graph, Layout, ViewGroup, ViewNode } from "../lib/graph";
+  const { ACTION_LABEL } = await import("../lib/diff");
   const { fold, group, countLabel, clip, NODE_W, NODE_H, GROUP_HEADER, namespaceGroup } =
     await import("../lib/graph");
   const { layout } = await import("../lib/layout");
-  const { ICON, shapeFor } = await import("../lib/icons");
+  const { ICON, shapeFor, changeIcon } = await import("../lib/icons");
   const [NodeDetails] = await $importAll(["./NodeDetails.html"]);
 
   // kube-system is the cluster's plumbing: start it folded.
@@ -117,7 +120,20 @@
   };
 
   const kindLabel = (n: ViewNode) => n.kind;
-  const nodeName = (n: ViewNode) => clip(n.name, 22);
+  const nodeName = (n: ViewNode) => clip(n.name, tagText(n) ? 13 : 22);
+
+  // Change tags: a glyph and a word, sized to the word (9px mono is about
+  // 6px a character).
+  const tagText = (n: ViewNode | ViewGroup): string =>
+    "change" in n && n.change ? ACTION_LABEL[n.change] : n.changes ? `${n.changes} changed` : "";
+  const tagAction = (n: ViewNode | ViewGroup) => ("change" in n && n.change) || "update";
+  const tagWidth = (n: ViewNode | ViewGroup) => 22 + tagText(n).length * 6;
+  const nodeClass = (n: ViewNode) => [
+    n.health,
+    n.group ? "collapsed" : "",
+    n.id === selected ? "selected" : "",
+    n.change ? `chg-${n.change}` : "",
+  ];
   const groupTitle = (label: string, kind: string) => `${kind} ${label}`;
 </script>
 
@@ -143,6 +159,12 @@
       >routes
       <svg viewBox="0 0 28 8" aria-hidden="true"><path class="g-edge mounts" d="M0 4 L28 4" /></svg
       >mounts
+      <span :if="changes" class="rg-legend">
+        <span :each="a in ['create', 'update', 'delete']" :key="a" class="badge" :class="`chg-${a}`"
+          ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="changeIcon(a)" /></svg
+          >{{ ACTION_LABEL[a] }}</span
+        >
+      </span>
     </span>
   </div>
 
@@ -178,7 +200,7 @@
           :each="g in placed.groups"
           :key="g.item.id"
           class="g-group"
-          :class="g.item.kind"
+          :class="[g.item.kind, g.item.changes ? 'changed' : '']"
           :data-group="g.item.id"
         >
           <rect :x="g.x" :y="g.y" :width="g.w" :height="g.h" rx="2" />
@@ -195,6 +217,17 @@
               <path :d="ICON.minus" />
             </svg>
             <text :x="g.x + 28" :y="g.y + 17">{{ groupTitle(g.item.label, g.item.kind) }}</text>
+            <g
+              :if="g.item.changes"
+              class="g-tag"
+              :transform="`translate(${g.x + g.w - 28 - tagWidth(g.item)},${g.y + 6})`"
+            >
+              <rect :width="tagWidth(g.item)" height="14" rx="1" />
+              <svg class="icon" x="3" y="2" width="10" height="10" viewBox="0 0 16 16">
+                <path :d="changeIcon('update')" />
+              </svg>
+              <text x="16" y="10.5">{{ tagText(g.item) }}</text>
+            </g>
             <svg
               class="shape"
               :class="g.item.health"
@@ -212,7 +245,7 @@
           :each="e in placed.edges"
           :key="e.edge.from + '>' + e.edge.to + '>' + e.edge.kind"
           class="g-edge"
-          :class="e.edge.kind"
+          :class="[e.edge.kind, e.edge.planned ? 'planned' : '']"
           :d="e.d"
           marker-end="url(#g-arrow)"
         />
@@ -220,12 +253,12 @@
           :each="n in placed.nodes"
           :key="n.item.id"
           class="g-node"
-          :class="[n.item.health, n.item.group ? 'collapsed' : '', n.item.id === selected ? 'selected' : '']"
+          :class="nodeClass(n.item)"
           :data-id="n.item.id"
           :transform="`translate(${n.x},${n.y})`"
           role="button"
           tabindex="0"
-          :aria-label="`${n.item.kind} ${n.item.name}, ${n.item.health}`"
+          :aria-label="`${n.item.kind} ${n.item.name}, ${n.item.health}${tagText(n.item) ? ', ' + tagText(n.item) : ''}`"
           @click="select(n.item)"
           @dblclick="n.item.group && toggle(n.item.id)"
           @keydown="onKey($event, () => select(n.item))"
@@ -240,6 +273,18 @@
             <path fill-rule="evenodd" :d="shapeFor(n.item.health)" />
           </svg>
           <text class="name" x="14" y="33">{{ nodeName(n.item) }}</text>
+          <g
+            :if="tagText(n.item)"
+            class="g-tag"
+            :class="tagAction(n.item)"
+            :transform="`translate(${NODE_W - 8 - tagWidth(n.item)},23)`"
+          >
+            <rect :width="tagWidth(n.item)" height="14" rx="1" />
+            <svg class="icon" x="3" y="2" width="10" height="10" viewBox="0 0 16 16">
+              <path :d="changeIcon(tagAction(n.item))" />
+            </svg>
+            <text x="16" y="10.5">{{ tagText(n.item) }}</text>
+          </g>
         </g>
       </g>
     </svg>
@@ -248,6 +293,7 @@
       :if="selection"
       :node="selection"
       :live="live"
+      :changes="changes"
       @close="selected = ''"
       @expand="toggle($event.detail)"
     />

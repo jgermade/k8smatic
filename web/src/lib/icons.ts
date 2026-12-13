@@ -9,7 +9,13 @@ export const ICON = {
   plus: "M8 3 L8 13 M3 8 L13 8",
   minus: "M3 8 L13 8",
   close: "M4 4 L12 12 M12 4 L4 12",
+  // a wave: "changed" in the visual diff (added is plus, removed is minus)
+  change: "M2.5 9.5 C4.5 4.5 6.5 4.5 8 8 C9.5 11.5 11.5 11.5 13.5 6.5",
 } as const;
+
+/** The glyph for a visual diff action. */
+export const changeIcon = (action: string): string =>
+  action === "create" ? ICON.plus : action === "delete" ? ICON.minus : ICON.change;
 
 /** Health shapes, filled with currentColor: a state never relies on color alone. */
 export const SHAPE: Record<string, string> = {

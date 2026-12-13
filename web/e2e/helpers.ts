@@ -6,6 +6,8 @@ export const env = {
   mailpit: process.env.E2E_MAILPIT ?? "",
   smtpPort: process.env.E2E_SMTP_PORT ?? "",
   realCluster: process.env.E2E_CLUSTER === "real",
+  /** The UI was started with a stack file (E2E_STACK). */
+  withStack: process.env.E2E_WITH_STACK === "yes",
 };
 
 interface MailpitSummary {

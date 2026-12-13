@@ -31,7 +31,10 @@
 
   // Graph: the real component, drawing a fixture instead of the live stream.
   const [ResourceGraph] = await $importAll(["./components/ResourceGraph.html"]);
-  const { sample } = await import("./lib/graph.sample");
+  const { sample, samplePlan } = await import("./lib/graph.sample");
+  const { overlay, changesById } = await import("./lib/diff");
+  const planned = overlay(sample, samplePlan);
+  const plannedChanges = changesById(samplePlan);
 
   let theme = "system";
   let values: Record<string, string> = {};
@@ -98,6 +101,7 @@
     <a href="#status">Status</a>
     <a href="#data">Lists and tables</a>
     <a href="#graph">Graph</a>
+    <a href="#visual-diff">Visual diff</a>
   </nav>
 
   <section id="principles" class="card">
@@ -399,6 +403,18 @@
       zoom, click a node for its details.
     </p>
     <ResourceGraph :graph="sample" />
+  </section>
+
+  <section id="visual-diff" class="card">
+    <h2>Visual diff</h2>
+    <p class="muted">
+      The same graph with a plan laid over it (Compare with stack): added objects are dashed and
+      tinted ok, changed ones get a heavy --change frame, removed ones are dashed red and struck
+      through. Each also carries a tag with a glyph and a word; groups count their changes. Edges to
+      objects that do not exist yet are drawn in the ok color. The details panel shows each object's
+      unified diff.
+    </p>
+    <ResourceGraph :graph="planned" :changes="plannedChanges" />
   </section>
 </div>
 

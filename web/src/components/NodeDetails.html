@@ -1,10 +1,13 @@
-<script :setup="{ node, live }" lang="ts">
+<script :setup="{ node, live, changes }" lang="ts">
   // The details panel of a graph node: what the graph knows, and with `live`
   // (a cluster behind it) its events, Pod logs and Helm release values.
-  // Read-only.
+  // With `changes` (the visual diff) a Diff tab shows what applying the
+  // stack would do to the objects behind the node. Read-only.
   import type { ViewNode } from "../lib/graph";
+  import type { ObjectChange } from "../lib/diff";
+  const { diffLines, ACTION_LABEL } = await import("../lib/diff");
   import type { KubeEvent, Logs, ReleaseInfo } from "../lib/inspect";
-  const { ICON, shapeFor } = await import("../lib/icons");
+  const { ICON, shapeFor, changeIcon } = await import("../lib/icons");
   const { errorMessage } = await import("../lib/api");
   const { fetchEvents, fetchLogs, fetchRelease, splitRelease, podsOf, shortTimes, age } =
     await import("../lib/inspect");
@@ -26,12 +29,22 @@
   $: pods = podsOf(n().members);
   $: rel =
     n().group === "release" ? splitRelease(n().name) : n().group ? null : splitRelease(n().release);
+  $: diffs = changes
+    ? n()
+        .members.map((id) => (changes as Map<string, ObjectChange>).get(id))
+        .filter((c): c is ObjectChange => !!c)
+    : [];
+  // An object that would be created does not exist yet: nothing to read.
+  $: exists = n().change !== "create";
   $: tabs = [
     "details",
-    ...(live ? ["events"] : []),
-    ...(live && pods.length && !n().group ? ["logs"] : []),
-    ...(live && rel ? ["values"] : []),
+    ...(diffs.length ? ["diff"] : []),
+    ...(live && exists ? ["events"] : []),
+    ...(live && exists && pods.length && !n().group ? ["logs"] : []),
+    ...(live && exists && rel ? ["values"] : []),
   ];
+  const objectName = (c: ObjectChange) =>
+    `${c.kind} ${c.namespace ? c.namespace + "/" : ""}${c.name}`;
   const short = (id: string) => id.split("/").slice(1).join("/");
 
   // Loads what the open tab shows. Triggered by the node, the tab and the
@@ -42,7 +55,7 @@
     return async (id: string, t: string, p: string, c: string) => {
       const mine = ++seq;
       const current = () => mine === seq;
-      if (t === "details") return;
+      if (t === "details" || t === "diff") return;
       // Read nothing else before this await: the effect would subscribe to
       // it (the node object changes with every snapshot).
       await Promise.resolve();
@@ -104,11 +117,18 @@
 
 <aside class="nd card" aria-label="Details">
   <div class="row spread">
-    <span class="badge" :class="node.health"
-      ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
-        <path fill-rule="evenodd" :d="shapeFor(node.health)" /></svg
-      >{{ node.health }}</span
-    >
+    <span class="row nd-badges">
+      <span :if="exists" class="badge" :class="node.health"
+        ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path fill-rule="evenodd" :d="shapeFor(node.health)" /></svg
+        >{{ node.health }}</span
+      >
+      <span :if="node.change" class="badge" :class="`chg-${node.change}`"
+        ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path :d="changeIcon(node.change)" /></svg
+        >{{ ACTION_LABEL[node.change] }}</span
+      >
+    </span>
     <button class="link icon-button" aria-label="Close details" @click="$emit('close')">
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>
     </button>
@@ -145,6 +165,7 @@
         <dd>{{ node.count }}</dd>
       </div>
     </dl>
+    <p :if="!exists" class="muted">Not in the cluster yet: the next apply creates it.</p>
     <p :if="node.message" class="alert" :class="node.health === 'unhealthy' ? 'error' : 'warn'">
       {{ node.message }}
     </p>
@@ -157,6 +178,24 @@
         <li :each="m in node.members" :key="m" class="id">{{ short(m) }}</li>
       </ul>
     </div>
+  </div>
+
+  <div :elseif="tab === 'diff'" role="tabpanel">
+    <div :each="c in diffs" :key="c.action + c.kind + c.namespace + c.name" class="nd-change">
+      <div class="row">
+        <span class="badge" :class="`chg-${c.action}`"
+          ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path :d="changeIcon(c.action)" /></svg
+          >{{ ACTION_LABEL[c.action] }}</span
+        >
+        <span class="id">{{ objectName(c) }}</span>
+      </div>
+      <pre class="nd-logs nd-diff"><span
+          :each="l in diffLines(c.diff)"
+          :class="`dl-${l.kind}`"
+        >{{ l.text }}</span></pre>
+    </div>
+    <p class="muted">Secret values are never shown. Apply with <code>k8smatic apply</code>.</p>
   </div>
 
   <div :else role="tabpanel">
@@ -262,6 +301,39 @@
     width: min(440px, calc(100% - 2 * var(--space-3)));
     max-height: calc(100% - 2 * var(--space-3));
     overflow: auto;
+  }
+  .nd-badges {
+    gap: var(--space-2);
+  }
+  .nd-change {
+    margin-bottom: var(--space-4);
+  }
+  .nd-change .row {
+    align-items: center;
+    margin-bottom: var(--space-2);
+  }
+  .nd-diff {
+    white-space: pre;
+    overflow-x: auto;
+    word-break: normal;
+  }
+  .nd-diff span {
+    display: block;
+    min-height: 1.5em;
+  }
+  .nd-diff .dl-add {
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+  .nd-diff .dl-del {
+    color: var(--bad);
+    background: var(--bad-soft);
+  }
+  .nd-diff .dl-hunk {
+    color: var(--change);
+  }
+  .nd-diff .dl-file {
+    color: var(--fg-muted);
   }
   .nd-name {
     margin: 0;

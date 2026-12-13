@@ -5,6 +5,8 @@ import type { ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 
 export type Health = "healthy" | "progressing" | "unhealthy" | "unknown";
 export type EdgeKind = "owns" | "routes" | "mounts";
+/** What applying the stack would do to an object (visual diff, lib/diff). */
+export type ChangeAction = "create" | "update" | "delete";
 
 /** A node from /api/graph/events (internal/graph.Node). */
 export interface GraphNode {
@@ -17,12 +19,16 @@ export interface GraphNode {
   health: Health;
   message?: string;
   owner?: string;
+  /** Set by the visual diff; "create" nodes do not exist yet. */
+  change?: ChangeAction;
 }
 
 export interface GraphEdge {
   from: string;
   to: string;
   kind: EdgeKind;
+  /** The edge only exists in the plan (an end would be created). */
+  planned?: boolean;
 }
 
 export interface Graph {
@@ -49,6 +55,10 @@ export interface ViewNode {
   related?: string[];
   /** Set when the node is a collapsed group. */
   group?: GroupKind;
+  /** Visual diff: what applying would do to this object. */
+  change?: ChangeAction;
+  /** Visual diff: changed objects behind a collapsed group. */
+  changes?: number;
 }
 
 export type GroupKind = "namespace" | "release";
@@ -60,6 +70,8 @@ export interface ViewGroup {
   parent?: string;
   health: Health;
   count: number;
+  /** Visual diff: changed objects inside the group. */
+  changes?: number;
 }
 
 export interface View {
@@ -139,6 +151,7 @@ export const fold = (g: Graph): View => {
       message: n.message,
       count: 1,
       members: [n.id],
+      ...(n.change ? { change: n.change } : {}),
     });
   }
   for (const [id, pods] of replicas) {
@@ -210,6 +223,8 @@ export const group = (v: View, collapsed: ReadonlySet<string>): View => {
     const g = groups.get(id)!;
     g.health = worst(ns.map((n) => n.health));
     g.count = ns.reduce((c, n) => c + n.count, 0);
+    const changed = ns.filter((n) => n.change).length;
+    if (changed) g.changes = changed;
   }
 
   // A node is replaced by the outermost collapsed group it is in.
@@ -236,6 +251,7 @@ export const group = (v: View, collapsed: ReadonlySet<string>): View => {
         count: target.count,
         members: ms.flatMap((m) => m.members),
         group: target.kind,
+        ...(target.changes ? { changes: target.changes } : {}),
       });
     }
   }

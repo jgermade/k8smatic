@@ -85,6 +85,9 @@ type ReleaseDiff struct {
 	// (only --prune would uninstall it).
 	Orphan  bool           `json:"orphan,omitempty"`
 	Changes []ObjectChange `json:"changes"`
+	// Desired are the rendered objects, as apply would send them (Secret
+	// values included: never serialize them).
+	Desired []*unstructured.Unstructured `json:"-"`
 }
 
 // DiffOptions configures Diff.
@@ -191,6 +194,7 @@ func diffRelease(ctx context.Context, h Helm, objs Objects, s *stack.Stack, r st
 	if err != nil {
 		return d, err
 	}
+	d.Desired = desired
 	seen := map[string]bool{}
 	for _, obj := range desired {
 		setHelmMetadata(obj, r.Name, r.Namespace)

@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/jgermade/k8smatic/internal/apply"
 	"github.com/jgermade/k8smatic/internal/auth"
 	"github.com/jgermade/k8smatic/internal/graph"
 	"github.com/jgermade/k8smatic/internal/inspect"
@@ -193,6 +194,9 @@ func portOf(addr string) string {
 	return p
 }
 
+// newHelmAs builds Helm clients for a web user; replaced in tests.
+var newHelmAs = apply.NewHelmAs
+
 // uiCluster connects to the cluster as each web user, keeping one set of
 // clients per identity, and one shared graph watch per identity.
 type uiCluster struct {
@@ -257,6 +261,27 @@ func (c *uiCluster) Release(_ context.Context, as rest.ImpersonationConfig, name
 		return inspect.Release{}, err
 	}
 	return inspect.ReleaseInfo(cfg, name)
+}
+
+// Diff compares the cluster with the stack file as the web user: the Helm
+// dry run and the server-side apply dry runs are impersonated too.
+func (c *uiCluster) Diff(ctx context.Context, as rest.ImpersonationConfig) (server.Plan, error) {
+	if c.stack == nil {
+		return server.Plan{}, server.ErrNoStack
+	}
+	cl, err := c.clientsFor(as)
+	if err != nil {
+		return server.Plan{}, err
+	}
+	h, err := newHelmAs(c.kubeconfig, c.cacheDir, as)
+	if err != nil {
+		return server.Plan{}, err
+	}
+	diffs, err := apply.Diff(ctx, h, apply.Objects{Dynamic: cl.Dynamic, Mapper: cl.Mapper}, c.stack, apply.DiffOptions{})
+	if err != nil {
+		return server.Plan{}, err
+	}
+	return server.NewPlan(c.stack.Metadata.Name, diffs), nil
 }
 
 // Graph subscribes to the identity's graph watch. The watch keeps running for

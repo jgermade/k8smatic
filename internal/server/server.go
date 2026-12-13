@@ -45,6 +45,8 @@ type Cluster interface {
 	Events(ctx context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error)
 	Logs(ctx context.Context, as rest.ImpersonationConfig, namespace, pod, container string, tail int64) (inspect.Logs, error)
 	Release(ctx context.Context, as rest.ImpersonationConfig, namespace, name string) (inspect.Release, error)
+	// Diff compares the cluster with the stack file (ErrNoStack without one).
+	Diff(ctx context.Context, as rest.ImpersonationConfig) (Plan, error)
 }
 
 // Options configures the server.
@@ -101,6 +103,7 @@ func (s *Server) routes() {
 	api("GET /api/inspect/events", s.signedIn(s.withCluster(s.inspectEvents)))
 	api("GET /api/inspect/logs", s.signedIn(s.withCluster(s.inspectLogs)))
 	api("GET /api/inspect/release", s.signedIn(s.withCluster(s.inspectRelease)))
+	api("GET /api/diff", s.signedIn(s.withCluster(s.diff)))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API endpoint")
 	})

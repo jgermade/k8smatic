@@ -60,6 +60,20 @@ type fakeCluster struct {
 	as []rest.ImpersonationConfig
 	// graph feeds Graph subscriptions; nil makes Graph fail.
 	graph chan graph.Update
+	// plan answers Diff; nil means no stack file. diffErr fails it.
+	plan    *Plan
+	diffErr error
+}
+
+func (c *fakeCluster) Diff(_ context.Context, as rest.ImpersonationConfig) (Plan, error) {
+	c.record(as)
+	switch {
+	case c.diffErr != nil:
+		return Plan{}, c.diffErr
+	case c.plan == nil:
+		return Plan{}, ErrNoStack
+	}
+	return *c.plan, nil
 }
 
 func (c *fakeCluster) Events(_ context.Context, as rest.ImpersonationConfig, refs []inspect.Ref) ([]inspect.Event, error) {

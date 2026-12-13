@@ -340,6 +340,27 @@ Security invariants:
 - Reactive statements (`$:`) must not write store values they read (jq79 stops
   after 100 rounds); keep counters and similar state in closures.
 
+### Visual diff (M4, decided 2026-12-13)
+
+- "Compare with stack" calls `GET /api/diff`: the server runs the same `apply.Diff`
+  as `k8smatic diff`, impersonating the web user (Helm dry run and SSA dry runs), and
+  returns a `server.Plan`: the per-release changes (unified diffs, Secret values
+  masked) and a graph built with `graph.Build` from the rendered objects, which
+  carries no object contents. Only `k8smatic ui -f stack.yaml` has a stack file;
+  without one (and in-cluster `serve`, for now) the answer is 409 and the UI says how
+  to get one.
+- `web/src/lib/diff.ts` `overlay` lays the plan over the live graph: changed and
+  removed objects keep their live node and health, objects to be created come from the
+  plan's graph with `unknown` health, and plan edges that touch them are `planned`.
+  The plan is a snapshot ("Compare again"); the live graph keeps updating under it.
+- Drawing: added = dashed box tinted `--ok`, changed = heavy `--change` frame, removed
+  = dashed `--bad` box with the name struck through; each with a tag (glyph from
+  `ICON.plus` / `ICON.change` / `ICON.minus` plus the word add / change / remove).
+  Groups and collapsed groups show "N changed". The details panel adds a Diff tab
+  and hides the live tabs for objects that do not exist yet.
+- E2E against a cluster: `E2E_KUBECONFIG=... E2E_STACK=stack.yaml make e2e` also
+  compares the cluster with the stack file in the browser.
+
 ## In-cluster install and setup.sh
 
 - `k8smatic install` (on the server, with the kubeconfig of `init --local`, cluster name

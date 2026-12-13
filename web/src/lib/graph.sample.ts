@@ -1,5 +1,6 @@
 // A small cluster in the shape /api/graph/events sends: the styleguide draws
 // it, and the unit tests use it.
+import type { Plan } from "./diff";
 import type { Graph, GraphNode, Health } from "./graph";
 
 const n = (
@@ -97,4 +98,57 @@ export const sample: Graph = {
       kind: "routes",
     },
   ],
+};
+
+/** A plan for the sample (/api/diff): the web Deployment changes, a new
+ * ConfigMap is mounted, the uploads claim goes away. */
+export const samplePlan: Plan = {
+  stack: "shop",
+  at: "2026-12-13T10:00:00Z",
+  releases: [
+    {
+      id: "shop/web",
+      install: false,
+      changes: [
+        {
+          action: "update",
+          group: "apps",
+          version: "v1",
+          kind: "Deployment",
+          namespace: "shop",
+          name: "web",
+          diff:
+            "--- live\n+++ after apply\n@@ -12,7 +12,7 @@\n spec:\n   progressDeadlineSeconds: 600\n" +
+            "-  replicas: 3\n+  replicas: 4\n   revisionHistoryLimit: 10\n",
+        },
+        {
+          action: "create",
+          group: "",
+          version: "v1",
+          kind: "ConfigMap",
+          namespace: "shop",
+          name: "web-settings",
+          diff: "--- live\n+++ after apply\n@@ -0,0 +1,3 @@\n+apiVersion: v1\n+data:\n+  level: info\n",
+        },
+        {
+          action: "delete",
+          group: "",
+          version: "v1",
+          kind: "PersistentVolumeClaim",
+          namespace: "shop",
+          name: "uploads",
+          diff: "--- live\n+++ after apply\n@@ -1,2 +0,0 @@\n-apiVersion: v1\n-kind: PersistentVolumeClaim\n",
+        },
+      ],
+    },
+    { id: "shop/legacy", install: false, orphan: true, changes: [] },
+  ],
+  graph: {
+    nodes: [
+      n("apps", "Deployment", "shop", "web", "unknown", web),
+      n("", "ConfigMap", "shop", "web-settings", "unknown", web),
+      n("", "Service", "shop", "web", "unknown", web),
+    ],
+    edges: [{ from: dep, to: "core/ConfigMap/shop/web-settings", kind: "mounts" }],
+  },
 };

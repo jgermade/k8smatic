@@ -1,14 +1,48 @@
 <script :setup lang="ts">
   // The live resource graph: a server-sent event stream of snapshots
-  // (/api/graph/events), drawn by ResourceGraph.
+  // (/api/graph/events), drawn by ResourceGraph. "Compare with stack" lays
+  // the visual diff (/api/diff) over it: what the next apply would add,
+  // change or remove. The plan is a snapshot; the live graph keeps moving.
   import type { Graph } from "../lib/graph";
-  const { apiUrl } = await import("../lib/api");
+  import type { Plan } from "../lib/diff";
+  const { apiUrl, errorMessage, ApiError } = await import("../lib/api");
+  const { fetchPlan, overlay, summarize, inSync, changesById } = await import("../lib/diff");
+  const { ICON } = await import("../lib/icons");
   const [ResourceGraph] = await $importAll(["../components/ResourceGraph.html"]);
 
   let graph: Graph | null = null;
   let state = "connecting"; // connecting | live | reconnecting
   let error = "";
   let missing: string[] = [];
+
+  let plan: Plan | null = null;
+  let comparing = false;
+  let diffError = "";
+  let noStack = false;
+
+  $: shown = graph && plan ? overlay(graph as Graph, plan as Plan) : graph;
+  $: changes = plan ? changesById(plan as Plan) : null;
+  $: summary = plan ? summarize(plan as Plan) : null;
+
+  const compare = async () => {
+    comparing = true;
+    diffError = "";
+    noStack = false;
+    try {
+      plan = await fetchPlan();
+    } catch (err) {
+      noStack = err instanceof ApiError && err.status === 409;
+      diffError = errorMessage(err);
+    } finally {
+      comparing = false;
+    }
+  };
+  const closeDiff = () => {
+    plan = null;
+    diffError = "";
+  };
+  const at = (iso: string) =>
+    new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   const source = new EventSource(apiUrl("graph/events"));
   source.addEventListener("open", () => {
@@ -43,6 +77,10 @@
 <section class="card graph-card">
   <div class="row spread">
     <h2>Resource graph</h2>
+    <span class="grow"></span>
+    <button :if="!plan" class="secondary" :disabled="comparing || !graph" @click="compare">
+      {{ comparing ? "Comparing..." : "Compare with stack" }}
+    </button>
     <span class="live muted" :class="state" role="status">
       <svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M8 4 A4 4 0 1 1 8 12 A4 4 0 1 1 8 4 Z" /></svg
@@ -53,11 +91,43 @@
   <p :if="missing.length" class="muted">
     Not shown (no permission, or not served by this cluster): {{ missing.join(", ") }}
   </p>
+  <p :if="diffError" class="alert" :class="noStack ? 'warn' : 'error'" role="alert">
+    {{ diffError }}
+  </p>
+  <div :if="plan && summary" class="diff-bar row" role="status">
+    <div class="grow">
+      <strong :if="inSync(summary)">The cluster matches stack {{ plan.stack }}.</strong>
+      <span :else
+        ><strong>Applying stack {{ plan.stack }} would</strong> add {{ summary.create }}, change {{
+        summary.update }} and remove {{ summary.delete }} {{ summary.create + summary.update +
+        summary.delete === 1 ? "object" : "objects" }}.</span
+      >
+      <span :if="summary.install.length"> Installs {{ summary.install.join(", ") }}.</span>
+      <span :if="summary.orphans.length">
+        No longer in the file, kept until <code>apply --prune</code>: {{ summary.orphans.join(", ")
+        }}.</span
+      >
+      <span class="muted"> Compared at {{ at(plan.at) }}.</span>
+    </div>
+    <button class="secondary" :disabled="comparing" @click="compare">
+      {{ comparing ? "Comparing..." : "Compare again" }}
+    </button>
+    <button class="link icon-button" aria-label="Close the comparison" @click="closeDiff">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>
+    </button>
+  </div>
   <p :if="!graph && !error" class="muted">Reading the cluster...</p>
-  <ResourceGraph :if="graph" :graph :live="true" />
+  <ResourceGraph :if="shown" :graph="shown" :live="true" :changes="changes" />
 </section>
 
 <style>
+  .diff-bar {
+    align-items: center;
+    margin: var(--space-4) 0 0;
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--change);
+    background: var(--change-soft);
+  }
   .live {
     display: inline-flex;
     align-items: center;

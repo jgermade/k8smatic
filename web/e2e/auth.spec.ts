@@ -56,6 +56,19 @@ test("the setup link makes the first owner and registers a passkey", async () =>
     await expect(details.getByRole("button", { name: "Refresh" })).toBeEnabled();
     await expect(details.getByRole("alert")).toHaveCount(0);
     await details.getByRole("button", { name: "Close details" }).click();
+
+    // The visual diff: with a stack file the plan comes back (rendered and
+    // compared as the user); without one the UI says how to get it.
+    await owner.getByRole("button", { name: "Compare with stack" }).click();
+    if (env.withStack) {
+      await expect(owner.locator(".diff-bar")).toContainText(/matches stack|Applying stack/, {
+        timeout: 60_000,
+      });
+      await owner.getByRole("button", { name: "Close the comparison" }).click();
+      await expect(owner.locator(".diff-bar")).toHaveCount(0);
+    } else {
+      await expect(owner.getByRole("alert")).toContainText("no stack file");
+    }
   } else {
     await expect(owner.getByRole("alert")).toContainText("cluster watch failed");
   }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/client-go/rest"
+
 	"github.com/jgermade/k8smatic/internal/auth"
+	"github.com/jgermade/k8smatic/internal/server"
 )
 
 type syncBuffer struct {
@@ -168,5 +172,12 @@ func TestUISetupEndToEnd(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("ui did not stop")
+	}
+}
+
+func TestUIClusterDiffNeedsAStack(t *testing.T) {
+	c := &uiCluster{}
+	if _, err := c.Diff(context.Background(), rest.ImpersonationConfig{}); !errors.Is(err, server.ErrNoStack) {
+		t.Errorf("err = %v, want ErrNoStack", err)
 	}
 }
