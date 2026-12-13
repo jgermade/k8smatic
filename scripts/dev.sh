@@ -21,8 +21,11 @@ mail_port=${UI_MAIL_PORT:-8025}
 dev="$root/.tmp/dev"
 mkdir -p "$dev"
 
+step() { printf '\n==> %s\n' "$*"; }
+
 sh scripts/mailpit.sh .tmp/bin
 [ -d web/node_modules ] || { echo "dev.sh: run make install first" >&2; exit 1; }
+step "Building bin/k8smatic (the first build compiles Helm and Kubernetes: a few minutes; then seconds)"
 go build -o bin/k8smatic ./cmd/k8smatic
 
 # Stops what this script started, children first (npx starts processes of its
@@ -42,11 +45,12 @@ trap 'exit 130' INT TERM
 
 # Wait for a fresh first build (not a stale one); --watch rebuilds after.
 rm -f internal/web/dist/index.html
+step "Building the web UI (rebuilt on every change from now on)"
 (cd web && exec npx vp build --watch --logLevel warn) &
 i=0
 until [ -f internal/web/dist/index.html ]; do
 	i=$((i + 1))
-	[ $i -le 600 ] || { echo "dev.sh: the web build did not finish" >&2; exit 1; }
+	[ $i -le 1800 ] || { echo "dev.sh: the web build did not finish in 3 minutes" >&2; exit 1; }
 	sleep 0.1
 done
 
@@ -70,7 +74,9 @@ else
 	set -- "$@" --name dev
 fi
 
-echo "Mail (sign-in codes): http://localhost:$mail_port   SMTP for setup: 127.0.0.1:$smtp_port, security none"
+step "Starting the UI on http://localhost:$ui_port (Ctrl-C stops everything)"
+echo "Mail (sign-in codes): http://localhost:$mail_port"
+echo "SMTP for setup: host 127.0.0.1, port $smtp_port, security None, no username"
 # HOME and XDG_* keep the dev users, audit log and caches out of your own.
 HOME="$dev/home" XDG_CONFIG_HOME="$dev/home/.config" XDG_CACHE_HOME="$dev/home/.cache" \
 	K8SMATIC_DEV_WEB_DIR="$root/internal/web/dist" \

@@ -1,6 +1,8 @@
 <script :setup lang="ts">
   const { LOGO_GEAR, LOGO_HELM } = await import("./lib/logo");
   const { ICON, shapeFor } = await import("./lib/icons");
+  // The sample form submits nowhere.
+  const noop = () => {};
   // The living reference for k8smatic's look: every token and shared class from
   // src/styles, shown as the app uses them. Static: no API calls, no data.
 
@@ -247,7 +249,7 @@
       One primary action per view. Destructive actions are red and ask for confirmation.
     </p>
     <h3>Fields</h3>
-    <form class="sg-form" @submit.prevent="">
+    <form class="sg-form" @submit.prevent="noop">
       <label>Email <input type="email" placeholder="ops@example.com" /></label>
       <label
         >Namespace
