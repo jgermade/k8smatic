@@ -473,6 +473,22 @@ Security invariants:
 
 ## Local development
 
+- `make install` (`make i`): `go mod download`, `npm ci` in web/, pinned Mailpit.
+  `make test`: unit tests only (Go and web), quicker than `make check`.
+- `make up` (`scripts/dev.sh`): Mailpit (SMTP `127.0.0.1:1025`, UI `:8025`),
+  `vp build --watch` into `internal/web/dist`, and `k8smatic ui` on `:7979` serving
+  that directory from disk (`K8SMATIC_DEV_WEB_DIR`, read only by `ui`, never by
+  `serve`), so a front-end change shows on refresh without rebuilding Go. `KUBE=`
+  and `STACK=` pick a cluster and a stack (without `KUBE` it uses an unreachable
+  placeholder, like the E2E: the UI would create the `k8smatic:*` bindings in a real
+  cluster, so it is never the default kubeconfig). Dev users persist in `.tmp/dev/`.
+  Ports: `UI_PORT`, `UI_SMTP_PORT`, `UI_MAIL_PORT`. Go changes need a restart.
+- jq79 loads components outside the module graph, so `web/watch-sources.js` (plain
+  JS: the project has no Node types) adds every `src/` and `styleguide/` file to the
+  build watcher; without it, edits to `.html` components would not rebuild.
+- `vp dev` is not used: the API checks `Host` and `Origin`, and passkeys need the UI's
+  own origin, so the UI is always served by k8smatic itself.
+
 - Mail: run Mailpit from its binary (SMTP `localhost:1025`, UI `localhost:8025`).
   `scripts/mailpit.sh` downloads the pinned version into `.tmp/bin/` and checks its
   sha256 (bump the version and all four sums together).
@@ -489,6 +505,10 @@ Security invariants:
 ## Verification commands
 
 ```sh
+make install      # (make i) dependencies: Go modules, npm ci, Mailpit
+make test         # unit tests only: go test ./..., vp test run
+make up           # local development (scripts/dev.sh), see "Local development"
+make help         # list the targets
 make check        # everything below
 make check-go     # gofmt -l cmd internal (must be empty), go vet ./..., go test ./...
 make check-web    # cd web && npm ci && npx vp check && npx tsc --noEmit && npx vp test

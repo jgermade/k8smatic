@@ -12,6 +12,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"os"
 )
 
 //go:embed all:dist
@@ -32,6 +33,14 @@ func Handler() http.Handler {
 	}
 	return handler(dist)
 }
+
+// DevDirEnv names a directory to serve the UI from instead of the embedded
+// build, for local development (`make up` rebuilds it on every change). Only
+// `k8smatic ui` reads it; the in-cluster server always uses the embedded UI.
+const DevDirEnv = "K8SMATIC_DEV_WEB_DIR"
+
+// DirHandler serves a built UI from a directory on disk.
+func DirHandler(dir string) http.Handler { return handler(os.DirFS(dir)) }
 
 func handler(dist fs.FS) http.Handler {
 	files := http.FileServerFS(dist)

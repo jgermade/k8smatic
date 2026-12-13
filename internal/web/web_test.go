@@ -3,6 +3,8 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -58,4 +60,19 @@ func TestSecurityHeaders(t *testing.T) {
 func TestEmbeddedHandlerBuilds(t *testing.T) {
 	// Works with or without a web build; it must never panic.
 	_ = get(t, Handler(), "/")
+}
+
+func TestDirHandlerReadsChangesFromDisk(t *testing.T) {
+	dir := t.TempDir()
+	h := DirHandler(dir)
+	if rec := get(t, h, "/"); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("before a build: %d", rec.Code)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("v2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, h, "/")
+	if rec.Code != http.StatusOK || rec.Body.String() != "v2" || rec.Header().Get("Content-Security-Policy") == "" {
+		t.Fatalf("after a build: %d %q", rec.Code, rec.Body.String())
+	}
 }

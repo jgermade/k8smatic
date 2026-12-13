@@ -159,10 +159,15 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// localhost, not the IP: browsers treat it as a secure context and
 	// WebAuthn refuses IP addresses as relying party IDs.
 	base = "http://" + net.JoinHostPort("localhost", portOf(addr))
+	ui := web.Handler()
+	if dir := os.Getenv(web.DevDirEnv); dir != "" {
+		fmt.Fprintf(stderr, "Serving the web UI from %s (%s, development only).\n", dir, web.DevDirEnv)
+		ui = web.DirHandler(dir)
+	}
 	handler := server.New(server.Options{
 		Auth:    svc,
 		Cluster: &uiCluster{kubeconfig: *kubeconfig, cacheDir: cache, stacks: source, log: log},
-		UI:      web.Handler(),
+		UI:      ui,
 		Hosts:   []string{addr, net.JoinHostPort("localhost", portOf(addr))},
 		Logger:  log,
 	})

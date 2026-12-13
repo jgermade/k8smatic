@@ -60,10 +60,20 @@ format is described in [`docs/stack-file.md`](docs/stack-file.md).
 Requirements: Go (version in `go.mod`), Node.js 24, make.
 
 ```sh
-make check   # format, lint, type check and tests (Go + web)
-make build   # build the web UI and bin/k8smatic with the UI embedded
-cd web && npx vp dev   # web UI dev server with hot reload
+make install   # (make i) Go modules, npm packages and a pinned Mailpit
+make up        # local development: http://localhost:7979, mail at http://localhost:8025
+make up KUBE=~/k3s.yaml STACK=stack.yaml   # ...against a cluster, with a stack
+make test      # unit tests (Go + web)
+make check     # format, lint, type check and tests: run before committing
+make build     # bin/k8smatic with the web UI embedded
+make e2e       # browser tests (needs a Playwright Chromium)
+make help      # every target
 ```
+
+`make up` rebuilds the web UI on every change (refresh the browser); restart it after
+Go changes. Its users live in `.tmp/dev/` (delete it to see setup again). The first
+run prints a setup link; for the mail server use host `127.0.0.1`, port `1025`,
+security "None".
 
 Licensed under [Apache-2.0](LICENSE). Security reports: see [`SECURITY.md`](SECURITY.md).
 

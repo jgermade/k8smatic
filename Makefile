@@ -4,11 +4,31 @@
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
-.PHONY: all check check-go check-web check-setup web build dist e2e
+.PHONY: all help install i test up check check-go check-web check-setup web build dist e2e
 
 all: check build
 
-## check: run every verification command (see STACK.md)
+## help: list the targets
+help:
+	@sed -n 's/^## //p' $(MAKEFILE_LIST)
+
+## install (i): install the dependencies (Go modules, npm packages, Mailpit)
+install:
+	go mod download
+	cd web && npm ci
+	sh scripts/mailpit.sh .tmp/bin
+i: install
+
+## test: unit tests only, Go and web (check also lints; e2e runs the browser)
+test:
+	go test ./...
+	cd web && npx vp test run
+
+## up: local development: Mailpit, the UI rebuilt on change, k8smatic ui (KUBE=, STACK=)
+up:
+	sh scripts/dev.sh
+
+## check: every verification command: format, lint, types, tests (see STACK.md)
 check: check-go check-web check-setup
 
 check-go:
