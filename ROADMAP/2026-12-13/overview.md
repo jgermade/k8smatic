@@ -65,6 +65,9 @@ already exist; k8smatic should interoperate, not duplicate them.
    The in-cluster UI keeps its stack in a ConfigMap edited from the Stack page
    (`RECORD/2026-12-13.in-cluster-stack`), so compare / apply / rollback work there too.
 6. **M5 — 0.1 release:** docs; packaging and the install script moved to M3.
+   User guide done 2026-12-13 (`docs/`, `RECORD/2026-12-13.m5-docs`). What is left is
+   the owner's: the first release (`release.yml`, minor, not a pre-release, gives
+   v0.1.0), Pages, the public GHCR package, and the real-server check.
 
 Details per milestone in [milestones.md](./milestones.md).
 
@@ -93,7 +96,8 @@ gantt
     Node actions, apply in the UI :done, m4c, 2026-12-13, 1d
     In-cluster stack (ConfigMap)  :done, m4d, 2026-12-13, 1d
     section M5 Release
-    Docs, packaging               :m5, after m3r, 7d
+    User guide, examples          :done, m5d, 2026-12-13, 1d
+    Tag v0.1.0                    :m5, after m3r, 1d
 ```
 
 ## Risks
@@ -117,4 +121,6 @@ gantt
 
 ## Open questions
 
-None at the moment.
+- SMTP settings can only be set during setup; changing them later means starting
+  the UI's data over. A Settings page for owners (verified with a code, like setup)
+  is the likely first item after 0.1.

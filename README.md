@@ -3,8 +3,19 @@
 From an empty VPS or bare-metal host to a usable Kubernetes cluster with one binary,
 managed through a web UI built around a live resource graph.
 
-Status: early development (CLI MVP done, not yet validated on a real VPS). Current plan:
+- Installs k3s on a server over SSH, or adopts the one already there.
+- Installs and upgrades Helm releases from one stack file, repairs drift, shows the
+  diff object by object and rolls back.
+- A web UI, on your computer or in the cluster, with passkey sign-in: a live graph
+  of the cluster, the comparison with the stack drawn on it, logs, events, and
+  actions done as the signed-in user.
+
+Status: approaching 0.1, not yet validated on a real VPS. Current plan:
 [`ROADMAP/2026-12-13/`](ROADMAP/2026-12-13/).
+
+**Documentation: [`docs/`](docs/README.md)**: [getting started](docs/getting-started.md),
+[stack file](docs/stack-file.md), [command line](docs/cli.md), [web UI](docs/web-ui.md),
+[security](docs/security.md), [operations](docs/operations.md).
 
 ## Setup on a server
 
@@ -40,7 +51,9 @@ k8smatic install --domain k8s.example.com --acme-email me@example.com   # in-clu
 k8smatic uninstall --local               # remove it (an adopted k3s gets its settings back)
 ```
 
-See [`examples/stack.yaml`](examples/stack.yaml) for the stack file format.
+Examples: [`examples/stack.yaml`](examples/stack.yaml) for the command line and
+[`examples/in-cluster.yaml`](examples/in-cluster.yaml) for the UI's Stack page; the
+format is described in [`docs/stack-file.md`](docs/stack-file.md).
 
 ## Development
 
@@ -52,7 +65,7 @@ make build   # build the web UI and bin/k8smatic with the UI embedded
 cd web && npx vp dev   # web UI dev server with hot reload
 ```
 
-Licensed under [Apache-2.0](LICENSE).
+Licensed under [Apache-2.0](LICENSE). Security reports: see [`SECURITY.md`](SECURITY.md).
 
 - [`AGENTS.md`](AGENTS.md) — generic rules for agents (`CLAUDE.md` symlinks to it).
 - [`STACK.md`](STACK.md) — project-specific rules.

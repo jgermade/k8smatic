@@ -82,6 +82,11 @@ values files, env or file entries).
 - README, user docs, example stack file.
 - (Release binaries and the install script moved to M3.)
 
+User guide done 2026-12-13: `docs/` (getting started, stack file, CLI, web UI,
+security, operations), `SECURITY.md`, an in-cluster example stack, and tests that
+fail when a CLI flag or a stack field is undocumented. Left: tag v0.1.0 after the
+first release and the real-server check.
+
 ```mermaid
 gantt
     title k8smatic milestones
@@ -101,5 +106,6 @@ gantt
     section M4
     Actions and visual diff       :done, m4, 2026-12-13, 1d
     section M5
-    0.1 release                   :m5, after m3r, 7d
+    User guide and examples       :done, m5d, 2026-12-13, 1d
+    Tag v0.1.0                    :m5, after m3r, 1d
 ```

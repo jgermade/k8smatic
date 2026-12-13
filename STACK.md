@@ -38,11 +38,14 @@ internal/status/     cluster report: nodes, releases, object health (kstatus), s
 internal/graph/      resource graph: Build (pure), Watch (informers), Hub (one watch per identity)
 internal/inspect/    details panel reads: events, Pod logs, Helm release values (masked)
 internal/install/    in-cluster deployment: detect ingress/cert-manager, plan the stack, embedded chart
+internal/actions/    node actions from the UI: restart, scale, delete a Pod
+internal/stackstore/ where the UI's stack lives: the ui -f file or the in-cluster ConfigMap
 web/                 jq79 + TS frontend (Vite+): src/App.html, src/views/*.html, src/lib/*.ts
 scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release), test-setup.sh
 site/                GitHub Pages: setup.sh (the one-line setup wizard) and index.html
 Dockerfile           in-cluster image, packaging the release binaries (no build inside)
-examples/            example stack file, its JSON Schema copy and a local chart
+examples/            example stacks (CLI and in-cluster), the JSON Schema copy and a local chart
+docs/                user guide (getting started, stack file, CLI, web UI, security, operations)
 ```
 
 - `internal/web/dist/` holds only `.gitkeep` in git (copied from `web/public/`); the
@@ -448,6 +451,18 @@ Security invariants:
   source.
 - Release asset names are part of setup.sh's contract: `k8smatic-linux-<amd64|arm64|armv7>`
   and `checksums.txt`.
+
+## User documentation
+
+- `docs/` is the user guide; `README.md` stays a short entry point linking to it, and
+  `SECURITY.md` says how to report vulnerabilities. STACK.md is for contributors.
+- Changes in behaviour a user sees (a flag, a stack field, a UI page or action, a
+  security property) update `docs/` in the same change.
+- Tests keep two pages honest: `cmd/k8smatic/docs_test.go` requires a section in
+  `docs/cli.md` for every command and every flag of its `-h` output;
+  `internal/stack/schema_test.go` requires every schema property in
+  `docs/stack-file.md`, and checks that both examples parse (the in-cluster one also
+  under `ValidateInCluster`).
 
 ## Local development
 

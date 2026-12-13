@@ -247,7 +247,7 @@ func runUninstall(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	fs.SetOutput(stderr)
 	name, kubeconfig := clusterFlags(fs)
 	keepData := fs.Bool("keep-data", false, "keep the k8smatic namespace with its users and settings")
-	local := fs.Bool("local", false, "also undo `k8smatic init --local` on this machine: an adopted k3s gets its original settings back")
+	local := fs.Bool("local", false, "also undo init --local on this machine: an adopted k3s gets its original settings back")
 	removeK3s := fs.Bool("remove-k3s", false, "with --local, remove a k3s that k8smatic installed, with all its data")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "Usage: k8smatic uninstall [flags]\n\n"+

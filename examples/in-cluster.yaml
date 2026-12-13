@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=./stack.schema.json
+#
+# Example stack for the in-cluster web UI: paste it into the Stack page.
+# In the cluster, charts come from repositories or OCI registries and values are
+# inline (no local charts, values files, env or file entries), and the stack is
+# readable by anyone who can read ConfigMaps in the k8smatic namespace: keep
+# secrets in Kubernetes Secrets. Versions are examples: pin the ones you test.
+apiVersion: k8smatic/v1
+kind: Stack
+metadata:
+  name: apps
+
+repositories:
+  - name: podinfo
+    url: https://stefanprodan.github.io/podinfo
+
+releases:
+  - name: podinfo
+    namespace: apps
+    chart: podinfo/podinfo
+    version: 6.17.0
+    values:
+      replicaCount: 2
+
+  # The same chart from an OCI registry (no repositories entry needed), installed
+  # after the first one. Secrets come from a Kubernetes Secret, never the stack.
+  - name: podinfo-backend
+    namespace: apps
+    chart: oci://ghcr.io/stefanprodan/charts/podinfo
+    version: 6.17.0
+    needs: [apps/podinfo]
+    values:
+      redis:
+        enabled: true
+      extraEnvs:
+        - name: API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: backend-token
+              key: token

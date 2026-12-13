@@ -77,3 +77,54 @@ func TestExampleStackParses(t *testing.T) {
 		t.Error("the example should reference the schema")
 	}
 }
+
+func TestInClusterExampleIsAllowed(t *testing.T) {
+	data, err := os.ReadFile("../../examples/in-cluster.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ValidateInCluster("k8smatic"); err != nil {
+		t.Error(err)
+	}
+	if s.Cluster != nil || len(s.Releases) == 0 {
+		t.Errorf("example = %+v", s)
+	}
+}
+
+// TestStackDocsCoverTheSchema keeps docs/stack-file.md in step with the
+// schema: every property is documented.
+func TestStackDocsCoverTheSchema(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/stack-file.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema any
+	if err := json.Unmarshal(Schema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if props, ok := v["properties"].(map[string]any); ok {
+				for name := range props {
+					if !strings.Contains(string(doc), "`"+name+"`") && !strings.Contains(string(doc), "."+name+"`") {
+						t.Errorf("docs/stack-file.md does not document %q", name)
+					}
+				}
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(schema)
+}
