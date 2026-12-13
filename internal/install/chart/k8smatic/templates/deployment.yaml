@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8smatic
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8smatic.labels" . | nindent 4 }}
+spec:
+  # Sessions live in memory: one replica, replaced rather than doubled.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k8smatic
+  template:
+    metadata:
+      labels: {{- include "k8smatic.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: k8smatic
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: k8smatic
+          image: {{ required "image is required" .Values.image | quote }}
+          args: [serve, --base-url, {{ required "baseURL is required" .Values.baseURL | quote }}]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

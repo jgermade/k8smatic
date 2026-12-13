@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>k8smatic setup</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 3rem auto; padding: 0 1rem; color: #24231f; background: #f6f4ee; }
+      code, pre { font-family: ui-monospace, monospace; }
+      pre { background: #fff; border: 1px solid #c9c4b6; padding: 1rem; overflow-x: auto; }
+      a { color: #5f5aec; }
+      @media (prefers-color-scheme: dark) { body { color: #e9e6dd; background: #1c1b18; } pre { background: #26251f; border-color: #4a473f; } a { color: #b8b5ff; } }
+    </style>
+  </head>
+  <body>
+    <h1>k8smatic</h1>
+    <p>From an empty server to a managed Kubernetes cluster with a web UI. Run this on the server itself:</p>
+    <pre><code>curl -fsSL https://jgermade.github.io/k8smatic/setup.sh | sudo sh</code></pre>
+    <p>
+      The wizard installs, reinstalls, updates or uninstalls k8smatic. It installs k3s, or adopts the one
+      already there, keeping its settings and its Traefik. Then it deploys the web UI: at
+      <code>https://&lt;your domain&gt;</code> with a Let's Encrypt certificate, or through an SSH tunnel.
+    </p>
+    <p>Read <a href="setup.sh">setup.sh</a> before you run it. Source and docs:
+      <a href="https://github.com/jgermade/k8smatic">github.com/jgermade/k8smatic</a>.</p>
+  </body>
+</html>

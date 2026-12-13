@@ -21,6 +21,10 @@ var dial = func(ctx context.Context, cfg remote.SSHConfig) (runner, error) {
 	return remote.DialSSH(ctx, cfg)
 }
 
+// localRunner runs commands on this machine; replaced in tests so they never
+// touch the machine running them.
+var localRunner = func() runner { return remote.Local{} }
+
 // stringList is a repeatable string flag.
 type stringList []string
 

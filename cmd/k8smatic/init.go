@@ -59,10 +59,11 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	version := fs.String("k3s-version", "", "k3s version to install (pinned: "+strings.Join(k3s.Versions(), ", ")+"; default: the installed one for an adopted k3s, else "+k3s.DefaultVersion+")")
 	upstreamDNS := fs.String("upstream-dns", "", "comma-separated DNS servers for CoreDNS, when the host uses a local resolver")
 	yes := fs.Bool("yes", false, "apply firewall changes without asking")
+	local := fs.Bool("local", false, "install on this machine instead of over SSH (run as root on the server)")
 	takeOver := fs.Bool("take-over-k3s", false, "adopt a k3s that k8smatic did not install without asking (its settings, version and Traefik are kept)")
 	file := fs.String("f", "", "stack file: read the target, name and k3s settings from its cluster section")
 	fs.Usage = func() {
-		fmt.Fprint(stderr, "Usage: k8smatic init [flags] [user@]host[:port]\n       k8smatic init -f stack.yaml [flags]\n\n"+
+		fmt.Fprint(stderr, "Usage: k8smatic init [flags] [user@]host[:port]\n       k8smatic init -f stack.yaml [flags]\n       k8smatic init --local [flags]\n\n"+
 			"Installs or updates k3s on a host over SSH. Idempotent: re-running it changes\n"+
 			"only what differs. Runs preflight first and asks before firewall changes.\n"+
 			"A k3s installed another way is adopted after asking: its settings, version and\n"+
@@ -103,20 +104,33 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			*upstreamDNS = strings.Join(st.Cluster.UpstreamDNS, ",")
 		}
 	}
-	switch {
-	case fs.NArg() == 1:
-		target = fs.Arg(0) // the command line wins over the stack file
-	case fs.NArg() > 1 || target == "":
-		fs.Usage()
-		return 2
+	var cfg remote.SSHConfig
+	if *local {
+		if fs.NArg() != 0 {
+			fs.Usage()
+			return 2
+		}
+		// The API server is reached on loopback from this machine.
+		cfg.Host = "127.0.0.1"
+		if *name == "" {
+			*name = "local"
+		}
+	} else {
+		switch {
+		case fs.NArg() == 1:
+			target = fs.Arg(0) // the command line wins over the stack file
+		case fs.NArg() > 1 || target == "":
+			fs.Usage()
+			return 2
+		}
+		var err error
+		if cfg, err = remote.ParseTarget(target); err != nil {
+			fmt.Fprintf(stderr, "invalid target %q: %v\n", target, err)
+			return 2
+		}
+		cfg.IdentityFiles = identities
+		cfg.KnownHostsFile = *knownHosts
 	}
-	cfg, err := remote.ParseTarget(target)
-	if err != nil {
-		fmt.Fprintf(stderr, "invalid target %q: %v\n", target, err)
-		return 2
-	}
-	cfg.IdentityFiles = identities
-	cfg.KnownHostsFile = *knownHosts
 	if *name == "" {
 		*name = clusterName(cfg.Host)
 	}
@@ -142,7 +156,10 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	conn, err := dial(ctx, cfg)
+	conn := localRunner()
+	if !*local {
+		conn, err = dial(ctx, cfg)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1

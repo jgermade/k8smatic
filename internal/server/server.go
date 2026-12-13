@@ -110,6 +110,12 @@ func (s *Server) routes() {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Liveness for kubelet probes, which use the pod IP as Host.
+	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "ok\n")
+		return
+	}
 	if len(s.opts.Hosts) > 0 && !slices.Contains(s.opts.Hosts, r.Host) {
 		http.Error(w, "unexpected Host header", http.StatusMisdirectedRequest)
 		return

@@ -4,7 +4,21 @@ From an empty VPS or bare-metal host to a usable Kubernetes cluster with one bin
 managed through a web UI built around a live resource graph.
 
 Status: early development (CLI MVP done, not yet validated on a real VPS). Current plan:
-[`ROADMAP/2026-12-12/`](ROADMAP/2026-12-12/).
+[`ROADMAP/2026-12-13/`](ROADMAP/2026-12-13/).
+
+## Setup on a server
+
+Run this on the server itself (once releases are published):
+
+```sh
+curl -fsSL https://jgermade.github.io/k8smatic/setup.sh | sudo sh
+```
+
+The wizard installs, reinstalls, updates or uninstalls k8smatic. It installs k3s, or
+adopts the one already there (keeping its settings, version and Traefik). Then it
+deploys the web UI, at `https://<domain>` with a Let's Encrypt certificate or through
+an SSH tunnel. Read [`site/setup.sh`](site/setup.sh) first; its header lists the
+variables for unattended runs.
 
 ## Usage
 
@@ -14,6 +28,11 @@ k8smatic init -f stack.yaml              # install or update k3s (idempotent)
 k8smatic apply -f stack.yaml             # install or upgrade the stack's releases
 k8smatic status -f stack.yaml            # nodes, releases and their health
 k8smatic ui -f stack.yaml                # web UI on http://localhost:7979 (sign-in required)
+
+# on the server itself
+k8smatic init --local                    # install or adopt k3s here
+k8smatic install --domain k8s.example.com --acme-email me@example.com   # in-cluster UI
+k8smatic uninstall --local               # remove it (an adopted k3s gets its settings back)
 ```
 
 See [`examples/stack.yaml`](examples/stack.yaml) for the stack file format.

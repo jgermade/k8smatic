@@ -86,6 +86,9 @@ const (
 	ResolvConfPath = "/etc/rancher/k3s/resolv.conf"
 	UnitPath       = "/etc/systemd/system/k3s.service"
 	KubeconfigPath = "/etc/rancher/k3s/k3s.yaml"
+	// BackupDir keeps the config and unit of an adopted k3s as they were,
+	// so uninstalling k8smatic can restore them.
+	BackupDir = "/etc/rancher/k3s/k8smatic-backup"
 )
 
 // Config is the subset of k3s server settings k8smatic manages.

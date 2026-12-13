@@ -54,12 +54,13 @@ var lastDial remote.SSHConfig
 func setupInit(t *testing.T, facts, input string) (*initHost, string) {
 	t.Helper()
 	h := &initHost{facts: facts}
-	origDial, origStdin, origDir := dial, stdin, configDir
+	origDial, origLocal, origStdin, origDir := dial, localRunner, stdin, configDir
 	dir := t.TempDir()
 	dial = func(_ context.Context, cfg remote.SSHConfig) (runner, error) { lastDial = cfg; return h, nil }
+	localRunner = func() runner { lastDial = remote.SSHConfig{}; return h }
 	stdin = strings.NewReader(input)
 	configDir = func() (string, error) { return dir, nil }
-	t.Cleanup(func() { dial, stdin, configDir = origDial, origStdin, origDir })
+	t.Cleanup(func() { dial, localRunner, stdin, configDir = origDial, origLocal, origStdin, origDir })
 	return h, dir
 }
 
@@ -164,6 +165,22 @@ func TestInitCommandForeignK3s(t *testing.T) {
 	h.state = foreign
 	if code, out, errOut := initCmd("--take-over-k3s", "vps"); code != 0 || strings.Contains(out, "Adopt it?") {
 		t.Fatalf("take over: code = %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+func TestInitCommandLocal(t *testing.T) {
+	_, dir := setupInit(t, readyHost, "")
+	lastDial = remote.SSHConfig{Host: "untouched"}
+	code, out, errOut := initCmd("--local")
+	if code != 0 || lastDial.Host != "" {
+		t.Fatalf("code = %d, dial %+v\n%s\n%s", code, lastDial, out, errOut)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "local", "kubeconfig"))
+	if err != nil || !strings.Contains(string(data), "server: https://127.0.0.1:6443\n") {
+		t.Errorf("kubeconfig %s %v", data, err)
+	}
+	if code, _, _ := initCmd("--local", "vps"); code != 2 {
+		t.Errorf("a target with --local: code %d", code)
 	}
 }
 

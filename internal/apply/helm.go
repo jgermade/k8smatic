@@ -2,7 +2,10 @@ package apply
 
 import (
 	"fmt"
+	"net"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
@@ -40,6 +43,9 @@ func NewHelmAs(kubeconfig, cacheDir string, as rest.ImpersonationConfig) (Helm, 
 		Config: func(namespace string) (*action.Configuration, error) {
 			s := cli.New()
 			s.KubeConfig = kubeconfig
+			if kubeconfig == "" {
+				inCluster(s)
+			}
 			s.KubeAsUser, s.KubeAsGroups = as.UserName, as.Groups
 			s.SetNamespace(namespace)
 			cfg := action.NewConfiguration()
@@ -50,4 +56,25 @@ func NewHelmAs(kubeconfig, cacheDir string, as rest.ImpersonationConfig) (Helm, 
 			return cfg, nil
 		},
 	}, nil
+}
+
+// Where a pod finds its service account.
+var serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+// inCluster points Helm at the API server with the pod's service account.
+// client-go only falls back to the in-cluster config when nothing is
+// overridden, and impersonation is an override, so it is set explicitly. The
+// token is read on every call: the kubelet rotates it.
+func inCluster(s *cli.EnvSettings) {
+	host, port := os.Getenv("KUBERNETES_SERVICE_HOST"), os.Getenv("KUBERNETES_SERVICE_PORT")
+	if host == "" || port == "" {
+		return
+	}
+	token, err := os.ReadFile(filepath.Join(serviceAccountDir, "token"))
+	if err != nil {
+		return
+	}
+	s.KubeAPIServer = "https://" + net.JoinHostPort(host, port)
+	s.KubeCaFile = filepath.Join(serviceAccountDir, "ca.crt")
+	s.KubeToken = strings.TrimSpace(string(token))
 }

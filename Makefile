@@ -4,12 +4,12 @@
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
-.PHONY: all check check-go check-web web build e2e
+.PHONY: all check check-go check-web check-setup web build dist e2e
 
 all: check build
 
 ## check: run every verification command (see STACK.md)
-check: check-go check-web
+check: check-go check-web check-setup
 
 check-go:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "gofmt: files above need formatting"; exit 1; }
@@ -19,6 +19,9 @@ check-go:
 check-web:
 	cd web && npm ci && npx vp check && npx tsc --noEmit && npx vp test
 
+check-setup:
+	sh scripts/test-setup.sh
+
 ## web: build the web UI into internal/web/dist
 web:
 	cd web && npm ci && npx vp build
@@ -26,6 +29,18 @@ web:
 ## build: build the web UI and the k8smatic binary into bin/
 build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/k8smatic ./cmd/k8smatic
+
+## dist: release binaries for linux (amd64, arm64, armv7) and checksums.txt in dist/
+DIST_ARCHES := amd64 arm64 armv7
+dist: web
+	rm -rf dist && mkdir -p dist
+	for a in $(DIST_ARCHES); do \
+	  goarch=$$a; goarm=; \
+	  if [ $$a = armv7 ]; then goarch=arm; goarm=7; fi; \
+	  CGO_ENABLED=0 GOOS=linux GOARCH=$$goarch GOARM=$$goarm \
+	    go build -trimpath -ldflags "-s -w $(LDFLAGS)" -o dist/k8smatic-linux-$$a ./cmd/k8smatic || exit 1; \
+	done
+	cd dist && sha256sum k8smatic-linux-* > checksums.txt
 
 ## e2e: browser tests against the built binary and a pinned Mailpit (scripts/e2e.sh)
 e2e: build

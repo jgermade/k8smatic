@@ -1,15 +1,26 @@
-name: CI
+name: Build
 
+# Tests and builds main and pull requests. release.yml calls it with the
+# version to stamp into the binaries.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Version stamped into the binaries (e.g. v0.1.0)
+        type: string
+        required: true
 
 permissions:
   contents: read
 
+env:
+  VERSION: ${{ inputs.version || github.sha }}
+
 jobs:
-  go:
+  test-go:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -18,7 +29,7 @@ jobs:
           go-version-file: go.mod
       - run: make check-go
 
-  web:
+  test-web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -29,25 +40,16 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: make check-web
 
-  build:
+  test-setup:
     runs-on: ubuntu-latest
-    needs: [go, web]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: make build VERSION=${{ github.sha }}
-      - run: ./bin/k8smatic version
+      - run: sudo apt-get install -y dash
+      - run: make check-setup
 
   e2e:
     runs-on: ubuntu-latest
-    needs: [go, web]
+    needs: [test-go, test-web]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -61,3 +63,25 @@ jobs:
       - run: make build
       - run: cd web && npx playwright install --with-deps chromium
       - run: sh scripts/e2e.sh
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [test-go, test-web, test-setup]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make dist VERSION=${{ env.VERSION }}
+      - name: Smoke test
+        run: test "$(./dist/k8smatic-linux-amd64 version)" = "${{ env.VERSION }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error

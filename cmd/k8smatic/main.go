@@ -20,8 +20,11 @@ Commands:
   preflight   Check whether a host is ready for k3s (read-only)
   init        Install or update k3s on a host (idempotent)
   apply       Install or upgrade the releases of a stack file
+  install     Deploy the web UI into the cluster, or update it
+  uninstall   Remove the in-cluster web UI (and undo init --local)
   status      Show nodes and releases with their health
   ui          Serve the web UI on this machine
+  serve       Serve the web UI from inside the cluster (used by install)
   version     Print the version
   help        Show this help
 
@@ -50,6 +53,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runStatus(ctx, args[1:], stdout, stderr)
 	case "ui":
 		return runUI(ctx, args[1:], stdout, stderr)
+	case "install":
+		return runInstall(ctx, args[1:], stdout, stderr)
+	case "uninstall":
+		return runUninstall(ctx, args[1:], stdout, stderr)
+	case "serve":
+		return runServe(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0

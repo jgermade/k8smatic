@@ -314,6 +314,13 @@ func plan(h host, facts preflight.Facts, st state, opts Options, artifact k3s.Ar
 
 	steps = append(steps, firewallSteps(h, facts)...)
 
+	if st.foreign() {
+		steps = append(steps, step{
+			desc: "back up the original k3s config and unit to " + k3s.BackupDir,
+			run:  func(ctx context.Context) error { _, err := h.run(ctx, backupScript); return err },
+		})
+	}
+
 	cfg := k3s.Config{TLSSANs: append([]string{opts.Host}, opts.TLSSANs...), Adopted: adopted}
 	if adopted != nil {
 		cfg.TLSSANs = dedup(append(cfg.TLSSANs, adopted.TLSSANs...))
@@ -359,6 +366,18 @@ func plan(h host, facts preflight.Facts, st state, opts Options, artifact k3s.Ar
 	}
 	return steps
 }
+
+// backupScript copies the config and unit of a foreign k3s once; a backup
+// that exists is never overwritten.
+var backupScript = `set -e
+d=` + k3s.BackupDir + `
+if [ ! -e "$d/adopted" ]; then
+  mkdir -p "$d"
+  chmod 0700 "$d"
+  if [ -e ` + k3s.ConfigPath + ` ]; then cp -p ` + k3s.ConfigPath + ` "$d/config.yaml"; fi
+  if [ -e ` + k3s.UnitPath + ` ]; then cp -p ` + k3s.UnitPath + ` "$d/k3s.service"; fi
+  touch "$d/adopted"
+fi`
 
 // installBinary downloads the k3s binary next to its destination, verifies
 // the pinned checksum and moves it into place.

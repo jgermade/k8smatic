@@ -23,20 +23,23 @@ Decisions and their rationale: `RECORD/2026-12-12.project-vision`.
 ```
 cmd/k8smatic/        CLI entry point
 internal/version/    build metadata (set with -ldflags)
-internal/remote/     Runner interface + SSH implementation (known_hosts enforced)
+internal/remote/     Runner interface + SSH implementation (known_hosts enforced) + Local (init --local)
 internal/preflight/  read-only host probe (probe.sh) and pure evaluation rules
 internal/web/        HTTP handler + embedded UI (dist/ is build output)
 internal/auth/       users, roles, setup token, email codes, sessions, SMTP, audit log (no HTTP)
 internal/server/     JSON API under /api, cross-site checks, impersonation, RBAC bindings
 internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit, kubeconfig
-internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness
+internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness; Uninstall
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
 internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
 internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
 internal/graph/      resource graph: Build (pure), Watch (informers), Hub (one watch per identity)
 internal/inspect/    details panel reads: events, Pod logs, Helm release values (masked)
+internal/install/    in-cluster deployment: detect ingress/cert-manager, plan the stack, embedded chart
 web/                 jq79 + TS frontend (Vite+): src/App.html, src/views/*.html, src/lib/*.ts
-scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release)
+scripts/             maintenance scripts (e.g. k3s-checksums.sh to pin a k3s release), test-setup.sh
+site/                GitHub Pages: setup.sh (the one-line setup wizard) and index.html
+Dockerfile           in-cluster image, packaging the release binaries (no build inside)
 examples/            example stack file, its JSON Schema copy and a local chart
 ```
 
@@ -177,8 +180,21 @@ auth flow:
   (both `0600`) next to it in `<UserConfigDir>/k8smatic/<cluster>/`. The URL it prints
   is `http://localhost:<port>`: `localhost` is a secure context and a valid WebAuthn
   RP ID, an IP address is not. SMTP in development: Mailpit.
-- **In-cluster**: served behind Traefik with cert-manager TLS; passkeys need HTTPS and a
-  stable domain (the WebAuthn RP ID).
+- **In-cluster** (`k8smatic install` deploys it; the pod runs `k8smatic serve`): users and
+  settings in the `k8smatic-auth` Secret of the `k8smatic` namespace, audit log as JSON
+  lines on stdout. One replica, `Recreate` (sessions live in memory). With a domain it
+  is served at `https://<domain>` behind the cluster's ingress, with a Let's Encrypt
+  certificate (cert-manager, HTTP-01): passkeys need HTTPS and a stable domain (the
+  RP ID). Without a domain the Service stays ClusterIP and is reached with
+  `ssh -L 7988:<ClusterIP>:80`, so the origin is `http://localhost:7988`. Changing the
+  domain later means registering passkeys again; email sign-in keeps working.
+- The pod's service account can only impersonate (`users`, `groups`) and read/update its
+  two Secrets; everything the UI does on the cluster is done as the signed-in user.
+  The kubelet probes `/healthz`, which skips the Host check.
+- In-cluster setup token: `k8smatic install` generates it, prints the link to whoever
+  ran it, and stores only its sha256 and expiry in the `k8smatic-setup` Secret; `serve`
+  polls that Secret while no owner exists. Running `install` again gives a new link.
+  The token never reaches the pod logs.
 
 Roles:
 
@@ -194,8 +210,9 @@ Role rules (enforced in the backend, covered by tests):
 
 Setup mode (no owner exists):
 
-1. The binary starts in setup mode and prints a one-time **setup token** to the
-   terminal (stdout / pod logs). Only setup endpoints are exposed.
+1. The binary starts in setup mode and a one-time **setup token** is shown to whoever
+   started it: `k8smatic ui` prints it on the terminal; in-cluster, `k8smatic install`
+   prints it (never the pod logs). Only setup endpoints are exposed.
 2. In the web, the token unlocks a form for the **owner email** and the **SMTP
    settings**.
 3. An OTP is sent to that email through that SMTP. Entering it confirms both at once:
@@ -293,6 +310,48 @@ Security invariants:
 - Reactive statements (`$:`) must not write store values they read (jq79 stops
   after 100 rounds); keep counters and similar state in closures.
 
+## In-cluster install and setup.sh
+
+- `k8smatic install` (on the server, with the kubeconfig of `init --local`, cluster name
+  `local`) deploys the embedded chart `internal/install/chart/k8smatic` through the
+  same apply code as stack files (stack name `k8smatic`). It reuses an ingress class
+  (traefik first, then the default one) and cert-manager when the cluster has them;
+  otherwise it adds Traefik and/or cert-manager at pinned versions
+  (`install.TraefikVersion`, `install.CertManagerVersion`). The `k8smatic-install`
+  ConfigMap records the domain, the image and which of those it added. A reinstall
+  keeps the domain unless `--domain` or `--no-domain` is given, and keeps managing what
+  it added.
+- The image is `ghcr.io/jgermade/k8smatic:<binary version>`; development builds must
+  pass `--image`. The GHCR package must be public for clusters to pull it without
+  credentials.
+- `k8smatic uninstall` removes the release, the Traefik and cert-manager it added
+  (never ones the cluster had), the `k8smatic:*` bindings and, unless `--keep-data`,
+  the namespace. With `--local` it also undoes `init --local`: an adopted k3s gets
+  the config and unit saved in `/etc/rancher/k3s/k8smatic-backup` back (never
+  removed); a k3s k8smatic installed is removed only with `--remove-k3s`.
+- `site/setup.sh` (served at `https://jgermade.github.io/k8smatic/setup.sh`) is a POSIX
+  sh wizard run as root on the server: install, reinstall, update, uninstall. It
+  verifies the release binary against the release's `checksums.txt` and leaves all
+  the work to the binary (`init --local`, `install`, `uninstall`). It asks on
+  `/dev/tty`, since stdin is the script when piped from curl. With no terminal it
+  refuses to guess: the `K8SMATIC_*` variables documented at its top drive it
+  unattended. `scripts/test-setup.sh` tests it under dash with `file://` releases and a
+  fake binary.
+
+## Releases and CI
+
+- `.github/workflows/build.yml` runs on `main`, on pull requests and when called by the
+  release. It runs `check-go`, `check-web`, `check-setup` and `e2e`, then `make dist`
+  (linux amd64/arm64/armv7 plus `checksums.txt`, uploaded as the `dist` artifact).
+- `.github/workflows/release.yml` is manual: choose patch, minor or major. It bumps the
+  newest `vX.Y.Z` tag (`v0.0.0` when there is none) and calls build.yml with that
+  version. Then it creates the tag and GitHub release with the binaries (a pre-release
+  by default, until 0.1), pushes the multi-arch image to GHCR (`:<version>`,
+  `:latest`) and deploys `site/` to GitHub Pages. Pages must use "GitHub Actions" as its
+  source.
+- Release asset names are part of setup.sh's contract: `k8smatic-linux-<amd64|arm64|armv7>`
+  and `checksums.txt`.
+
 ## Local development
 
 - Mail: run Mailpit from its binary (SMTP `localhost:1025`, UI `localhost:8025`).
@@ -314,11 +373,14 @@ Security invariants:
 make check        # everything below
 make check-go     # gofmt -l cmd internal (must be empty), go vet ./..., go test ./...
 make check-web    # cd web && npm ci && npx vp check && npx tsc --noEmit && npx vp test
+make check-setup  # scripts/test-setup.sh: site/setup.sh under dash, fake releases
 make build        # vp build into internal/web/dist, then go build -o bin/k8smatic
+make dist         # release binaries for linux amd64/arm64/armv7 + checksums.txt
 make e2e          # build, then scripts/e2e.sh (needs a Playwright Chromium)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `check-go`, `check-web`, `build` and `e2e`.
+CI (`.github/workflows/build.yml`) runs `check-go`, `check-web`, `check-setup`, `e2e`
+and `dist`.
 Changes to the web UI or to auth must pass `make e2e`.
 
 ## Dependencies
@@ -328,7 +390,9 @@ standard library, `golang.org/x/crypto` (ssh, agent, knownhosts), Helm 4 SDK
 (`helm.sh/helm/v4`, which brings client-go and the Kubernetes libraries), and
 `sigs.k8s.io/yaml`, `github.com/go-webauthn/webauthn` (passkeys); web: jq79,
 vite-plus, typescript, elkjs (pinned exactly; graph layout, run in a Web Worker),
-`@playwright/test` (dev, pinned exactly; E2E only).
+`@playwright/test` (dev, pinned exactly; E2E only). Image base:
+`gcr.io/distroless/static-debian12:nonroot`. Charts the installer may add: Traefik and
+cert-manager (pinned in `internal/install`).
 
 The Helm SDK makes the binary large: 110 MB unstripped, 78 MB with
 `-ldflags "-s -w" -trimpath`, 25 MB gzipped (5 MB before Helm). Release builds strip

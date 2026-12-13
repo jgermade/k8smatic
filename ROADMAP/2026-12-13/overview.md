@@ -56,9 +56,12 @@ already exist; k8smatic should interoperate, not duplicate them.
    Traefik + cert-manager. Design system, live graph and details panel done
    2026-12-13 (see `RECORD/2026-12-12.m3-graph`). Added 2026-12-13: `init` adopts a
    k3s it did not install, keeping its settings, version and bundled Traefik
-   (see `RECORD/2026-12-13.k3s-adoption`).
+   (see `RECORD/2026-12-13.k3s-adoption`). Also added 2026-12-13: one-line setup
+   (`setup.sh` on GitHub Pages: install, reinstall, update, uninstall) with a manual
+   release workflow (GitHub release + GHCR image), pulled forward from M5 (see
+   `RECORD/2026-12-13.in-cluster-setup`).
 5. **M4 — Actions:** diff, upgrade, rollback, visual diff in the graph, node actions.
-6. **M5 — 0.1 release:** docs, packaging, install script.
+6. **M5 — 0.1 release:** docs; packaging and the install script moved to M3.
 
 Details per milestone in [milestones.md](./milestones.md).
 
@@ -79,9 +82,10 @@ gantt
     jq79 SVG graph + ELK          :done, m3b, 2026-12-12, 1d
     Grouping, collapse, panel     :done, m3c, 2026-12-13, 1d
     Adopt an existing k3s         :done, m3k, 2026-12-13, 1d
-    In-cluster deployment         :active, m3d, 2026-12-14, 5d
+    In-cluster deployment, setup.sh, releases :done, m3d, 2026-12-13, 1d
+    First release + real server check :active, m3r, 2026-12-14, 3d
     section M4 Actions
-    diff / upgrade / rollback     :m4a, after m3d, 10d
+    diff / upgrade / rollback     :m4a, after m3r, 10d
     Visual diff in graph          :m4b, after m4a, 10d
     section M5 Release
     Docs, packaging               :m5, after m4b, 7d
@@ -95,6 +99,9 @@ gantt
   actions, no GitOps engine.
 - **Network bootstrap variance** (providers' firewalls, MTU, DNS) — keep preflight
   checks explicit and report-only before changing anything.
+- **First release needs the owner**: Pages must be enabled (source: GitHub Actions),
+  the release workflow run, and the GHCR package made public; until then setup.sh has
+  nothing to download.
 - **Adopting foreign k3s installs** — only `k3s server` units shaped like the
   upstream install script's are understood; anything else is refused, never guessed.
   A real adopted host is still to be tried (the owner's server).

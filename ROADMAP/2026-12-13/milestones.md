@@ -43,16 +43,20 @@ the Kubernetes Secret store, which moves to M3 with in-cluster mode.
 - Design system: tokens (color, type, spacing), components and graph vocabulary,
   shown on a `/styleguide/` page that the E2E tests load. First, so the graph is
   built on it.
-- Kubernetes Secret auth store for in-cluster mode (moved from M2).
+- Kubernetes Secret auth store for in-cluster mode (moved from M2). Done 2026-12-13.
 
 - Backend builds the resource graph from watches (ownerReferences, Service selectors,
   Ingress/HTTPRoute backends) and streams updates to the browser.
 - jq79 SVG view with elkjs layout, nodes colored by status, pan/zoom.
 - Grouping by namespace / Helm release, collapsible; replica collapsing ("api ×3").
 - Side panel with logs, events and Helm values (read-only).
-- In-cluster deployment behind Traefik + cert-manager, part of the base stack. On a
-  k3s adopted with its bundled Traefik, the base stack uses that Traefik instead of
-  installing one.
+- In-cluster deployment behind Traefik + cert-manager (`k8smatic install`); the
+  cluster's own ingress class and cert-manager are reused, so an adopted k3s keeps its
+  bundled Traefik. Without a domain, an SSH tunnel. Done 2026-12-13.
+- One-line setup: `site/setup.sh` on GitHub Pages (install, reinstall, update,
+  uninstall), `init --local`, `uninstall`. Release workflow (manual bump, GitHub
+  release with binaries, GHCR image, Pages). Moved from M5. Done 2026-12-13; the first
+  release and a real server run need the owner.
 - `init` adopts a k3s it did not install (asks first, or `--take-over-k3s`): keeps its
   settings, version and bundled Traefik. Done 2026-12-13.
 
@@ -69,7 +73,7 @@ configuration.
 ## M5 — 0.1 release
 
 - README, user docs, example stack file.
-- Release binaries, install script.
+- (Release binaries and the install script moved to M3.)
 
 ```mermaid
 gantt
@@ -85,9 +89,10 @@ gantt
     section M3
     Graph and details panel       :done, m3g, 2026-12-12, 2d
     Adopt an existing k3s         :done, m3k, 2026-12-13, 1d
-    In-cluster mode               :active, m3i, 2026-12-14, 7d
+    In-cluster mode and setup.sh  :done, m3i, 2026-12-13, 1d
+    First release, real server    :active, m3r, 2026-12-14, 3d
     section M4
-    Actions and visual diff       :m4, after m3i, 20d
+    Actions and visual diff       :m4, after m3r, 20d
     section M5
     0.1 release                   :m5, after m4, 7d
 ```

@@ -154,11 +154,30 @@ func (s *Service) NewSetupToken() (string, error) {
 	if s.hasOwner() {
 		return "", ErrSetupDone
 	}
-	token := base64.RawURLEncoding.EncodeToString(randomBytes(18))
+	token := NewSetupTokenValue()
 	sum := sha256.Sum256([]byte(token))
 	s.setupToken, s.setupExpires, s.tokenFailures = sum[:], s.now().Add(SetupTokenTTL), 0
 	return token, nil
 }
+
+// NewSetupTokenValue makes a random setup token, for an installer that stores
+// only its hash (see SetupSecret and UseSetupToken).
+func NewSetupTokenValue() string {
+	return base64.RawURLEncoding.EncodeToString(randomBytes(18))
+}
+
+// UseSetupToken accepts the token whose sha256 is hash until expires. It
+// replaces any previous token; failures are reset only for a new token.
+func (s *Service) UseSetupToken(hash []byte, expires time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if subtle.ConstantTimeCompare(hash, s.setupToken) == 1 && expires.Equal(s.setupExpires) {
+		return
+	}
+	s.setupToken, s.setupExpires, s.tokenFailures = append([]byte(nil), hash...), expires, 0
+}
+
+func sha256Sum(token string) [32]byte { return sha256.Sum256([]byte(token)) }
 
 // CheckSetupToken verifies the token without consuming it, so the setup
 // form can be unlocked before the owner fills it in.

@@ -492,3 +492,13 @@ func TestPasskeyAPI(t *testing.T) {
 		t.Fatalf("bad id: %d", code)
 	}
 }
+
+func TestHealthz(t *testing.T) {
+	s := New(Options{Hosts: []string{"example.com"}})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "http://10.42.0.7:8080/healthz", nil)
+	s.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok\n" {
+		t.Errorf("%d %q", rec.Code, rec.Body.String())
+	}
+}

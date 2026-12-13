@@ -264,7 +264,7 @@ func TestInitAdoptsAForeignK3s(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"write " + k3s.ConfigPath, "write " + k3s.UnitPath, "restart k3s"}
+	want := []string{"back up the original k3s config and unit to " + k3s.BackupDir, "write " + k3s.ConfigPath, "write " + k3s.UnitPath, "restart k3s"}
 	if strings.Join(res.Steps, "|") != strings.Join(want, "|") {
 		t.Errorf("steps = %q, want %q", res.Steps, want)
 	}
@@ -274,6 +274,9 @@ func TestInitAdoptsAForeignK3s(t *testing.T) {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
+	}
+	if !h.ran("cp -p "+k3s.ConfigPath, k3s.BackupDir) {
+		t.Error("the original config was not backed up")
 	}
 	if strings.Contains(cfg, "traefik") {
 		t.Errorf("adopting must not disable Traefik:\n%s", cfg)
