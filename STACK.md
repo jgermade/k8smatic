@@ -291,6 +291,13 @@ Security invariants:
 
 ### Admin permissions
 
+- Owners change the SMTP settings after setup (`GET/POST /api/settings/smtp`,
+  `POST /api/settings/smtp/confirm`, Settings page; decided 2026-12-13). Like setup,
+  a code goes to the acting owner through the new server and nothing is saved until
+  it is entered. The password is never returned (`hasPassword` only); an empty one
+  keeps the stored password only for the same host and username, so it is never sent
+  to another server. Settings codes have their own rate-limit budget per address.
+  Audit: `settings.smtp_code_sent`, `settings.smtp` (target `host:port`).
 - Only owners manage users and instance settings; admins operate the cluster and
   cannot invite or manage any user.
 - The backend never acts with its own identity on behalf of users: every cluster

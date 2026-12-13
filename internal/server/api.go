@@ -221,3 +221,43 @@ func (s *Server) clusterStatus(w http.ResponseWriter, r *http.Request, u auth.Us
 	}
 	writeJSON(w, http.StatusOK, rep)
 }
+
+// getSMTP shows the mail server to owners, without its password.
+func (s *Server) getSMTP(w http.ResponseWriter, r *http.Request, actor auth.User) {
+	v, err := s.opts.Auth.SMTPSettings(actor)
+	if err != nil {
+		s.authError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// startSMTP sends a code through new mail settings to the owner; an empty
+// password keeps the stored one (same host and username only).
+func (s *Server) startSMTP(w http.ResponseWriter, r *http.Request, actor auth.User) {
+	var req auth.SMTP
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.opts.Auth.StartSMTPChange(r.Context(), actor, req); err != nil {
+		s.authError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"sentTo": actor.Email})
+}
+
+// confirmSMTP saves the pending mail settings once the code matches.
+func (s *Server) confirmSMTP(w http.ResponseWriter, r *http.Request, actor auth.User) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	v, err := s.opts.Auth.ConfirmSMTPChange(r.Context(), actor, req.Code)
+	if err != nil {
+		s.authError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

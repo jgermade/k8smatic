@@ -77,8 +77,9 @@ type Service struct {
 	setupExpires  time.Time
 	tokenFailures int
 	setups        map[string]*pendingSetup
-	codes         map[string]*pendingCode // by email
-	sent          map[string][]time.Time  // code emails per address, for rate limits
+	smtpChanges   map[string]*pendingSetup // by owner ID
+	codes         map[string]*pendingCode  // by email
+	sent          map[string][]time.Time   // code emails per address, for rate limits
 	sessions      map[[32]byte]*session
 	ceremonies    map[string]*ceremony // passkey registrations/logins in progress
 }
@@ -126,12 +127,13 @@ func New(ctx context.Context, store Store, opts Options) (*Service, error) {
 	}
 	return &Service{
 		store: store, mailer: opts.Mailer, audit: opts.Audit, baseURL: opts.BaseURL, now: opts.Now, wa: wa,
-		state:      st,
-		setups:     map[string]*pendingSetup{},
-		codes:      map[string]*pendingCode{},
-		sent:       map[string][]time.Time{},
-		sessions:   map[[32]byte]*session{},
-		ceremonies: map[string]*ceremony{},
+		state:       st,
+		setups:      map[string]*pendingSetup{},
+		smtpChanges: map[string]*pendingSetup{},
+		codes:       map[string]*pendingCode{},
+		sent:        map[string][]time.Time{},
+		sessions:    map[[32]byte]*session{},
+		ceremonies:  map[string]*ceremony{},
 	}, nil
 }
 

@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-type sentMail struct{ To, Subject, Body string }
+type sentMail struct {
+	To, Subject, Body string
+	SMTP              SMTP
+}
 
 type fakeMailer struct {
 	mu   sync.Mutex
@@ -20,13 +23,13 @@ type fakeMailer struct {
 	err  error
 }
 
-func (m *fakeMailer) Send(_ context.Context, _ SMTP, to, subject, body string) error {
+func (m *fakeMailer) Send(_ context.Context, cfg SMTP, to, subject, body string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.err != nil {
 		return m.err
 	}
-	m.sent = append(m.sent, sentMail{to, subject, body})
+	m.sent = append(m.sent, sentMail{to, subject, body, cfg})
 	return nil
 }
 

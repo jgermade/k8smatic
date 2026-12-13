@@ -1,6 +1,6 @@
 <script :setup lang="ts">
   import type { User } from "../lib/api";
-  const { ICON } = await import("../lib/icons");
+  const [SmtpFields] = await $importAll(["../components/SmtpFields.html"]);
   const { api, errorMessage, setupTokenFromHash } = await import("../lib/api");
   const { passkeysSupported } = await import("../lib/webauthn");
   const { registerPasskey, defaultPasskeyName } = await import("../lib/session");
@@ -10,6 +10,7 @@
   let token = setupTokenFromHash(location.hash);
   let email = "";
   let smtp = { host: "", port: 587, username: "", password: "", from: "", security: "starttls" };
+  const setSmtp = (e: { key: string; value: string }) => (smtp = { ...smtp, [e.key]: e.value });
   let setupId = "";
   let code = "";
   let owner: User | null = null;
@@ -103,82 +104,7 @@
         :value="email"
         @input="email = $event.target.value"
     /></label>
-    <fieldset>
-      <legend>SMTP server</legend>
-      <div class="row">
-        <label class="grow"
-          >Host
-          <input
-            name="smtp-host"
-            required
-            :value="smtp.host"
-            @input="smtp.host = $event.target.value"
-        /></label>
-        <label
-          >Port
-          <input
-            name="smtp-port"
-            type="number"
-            min="1"
-            max="65535"
-            required
-            :value="smtp.port"
-            @input="smtp.port = $event.target.value"
-        /></label>
-      </div>
-      <label
-        >Security
-        <select
-          name="smtp-security"
-          :value="smtp.security"
-          @change="smtp.security = $event.target.value"
-        >
-          <button>
-            <selectedcontent></selectedcontent
-            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
-          </button>
-          <option value="starttls">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
-            ><span>STARTTLS (port 587)</span>
-          </option>
-          <option value="tls">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
-            ><span>TLS (port 465)</span>
-          </option>
-          <option value="none">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
-            ><span>None (local servers only)</span>
-          </option>
-        </select>
-      </label>
-      <div class="row">
-        <label class="grow"
-          >Username
-          <input
-            name="smtp-username"
-            autocomplete="off"
-            :value="smtp.username"
-            @input="smtp.username = $event.target.value"
-        /></label>
-        <label class="grow"
-          >Password
-          <input
-            name="smtp-password"
-            type="password"
-            autocomplete="new-password"
-            :value="smtp.password"
-            @input="smtp.password = $event.target.value"
-        /></label>
-      </div>
-      <label
-        >From address
-        <input
-          name="smtp-from"
-          placeholder="k8smatic <ops@example.com>"
-          :value="smtp.from"
-          @input="smtp.from = $event.target.value"
-      /></label>
-    </fieldset>
+    <SmtpFields :smtp="smtp" @update="setSmtp($event.detail)" />
     <button :disabled="busy">{{ busy ? "Sending code..." : "Send code" }}</button>
   </form>
 

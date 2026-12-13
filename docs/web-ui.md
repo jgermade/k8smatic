@@ -26,7 +26,7 @@ signs everyone out.
 
 ## Users and roles
 
-- **Owners** manage users, and can do everything admins do. There is
+- **Owners** manage users and the mail server, and can do everything admins do. There is
   always at least one: the last owner cannot be demoted or removed.
 - **Admins** operate the cluster through the UI. They cannot invite or change users.
 
@@ -105,6 +105,15 @@ you close the tab. Every action is done as you and recorded in the audit log.
   [The stack file](stack-file.md#in-the-cluster).
 - **On your computer**: the stack file, read-only. Edit it in your editor: Compare
   and Apply read it again each time.
+
+## Settings
+
+Owners change the mail server (SMTP host, port, security, username, password and
+From address) in the **Settings** page. As in setup, k8smatic sends a code to you
+through the new server and saves the change only once you enter it, so a mistake
+never replaces a working server. The password is never shown: leave it empty to
+keep the stored one, which is only reused with the same host and username (it is
+never sent to another server).
 
 ## Status
 

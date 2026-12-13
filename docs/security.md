@@ -21,7 +21,7 @@ cluster's kubeconfig, which must allow impersonation (the k3s admin kubeconfig
 does).
 
 k8smatic also keeps its own audit log of every change made through the UI: sign-ins,
-user changes, stack edits, applies, rollbacks and node actions, with who, what, when
+user changes, mail server changes, stack edits, applies, rollbacks and node actions, with who, what, when
 and the outcome. In the cluster it goes to the pod's output
 (`kubectl -n k8smatic logs deploy/k8smatic`); on your computer, to `audit.jsonl`
 next to the kubeconfig.

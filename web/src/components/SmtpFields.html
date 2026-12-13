@@ -1,0 +1,83 @@
+<script :setup="{ smtp, passwordHint }" lang="ts">
+  // The mail server fields of the setup and settings forms. The parent keeps
+  // the values: each edit is emitted as update({ key, value }).
+  const { ICON } = await import("../lib/icons");
+</script>
+
+<fieldset>
+  <legend>SMTP server</legend>
+  <div class="row">
+    <label class="grow"
+      >Host
+      <input
+        name="smtp-host"
+        required
+        :value="smtp.host"
+        @input="$emit('update', { key: 'host', value: $event.target.value })"
+    /></label>
+    <label
+      >Port
+      <input
+        name="smtp-port"
+        type="number"
+        min="1"
+        max="65535"
+        required
+        :value="smtp.port"
+        @input="$emit('update', { key: 'port', value: $event.target.value })"
+    /></label>
+  </div>
+  <label
+    >Security
+    <select
+      name="smtp-security"
+      :value="smtp.security"
+      @change="$emit('update', { key: 'security', value: $event.target.value })"
+    >
+      <button>
+        <selectedcontent></selectedcontent
+        ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+      </button>
+      <option value="starttls">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+        ><span>STARTTLS (port 587)</span>
+      </option>
+      <option value="tls">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+        ><span>TLS (port 465)</span>
+      </option>
+      <option value="none">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+        ><span>None (local servers only)</span>
+      </option>
+    </select>
+  </label>
+  <div class="row">
+    <label class="grow"
+      >Username
+      <input
+        name="smtp-username"
+        autocomplete="off"
+        :value="smtp.username"
+        @input="$emit('update', { key: 'username', value: $event.target.value })"
+    /></label>
+    <label class="grow"
+      >Password
+      <input
+        name="smtp-password"
+        type="password"
+        autocomplete="new-password"
+        :placeholder="passwordHint"
+        :value="smtp.password"
+        @input="$emit('update', { key: 'password', value: $event.target.value })"
+    /></label>
+  </div>
+  <label
+    >From address
+    <input
+      name="smtp-from"
+      placeholder="k8smatic <ops@example.com>"
+      :value="smtp.from"
+      @input="$emit('update', { key: 'from', value: $event.target.value })"
+  /></label>
+</fieldset>

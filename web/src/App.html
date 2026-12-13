@@ -2,7 +2,7 @@
   const { LOGO_GEAR, LOGO_HELM } = await import("./lib/logo");
   import type { AppState, User } from "./lib/api";
   const { api, errorMessage } = await import("./lib/api");
-  const [Setup, Login, GraphView, Home, Users, Account, StackView] = await $importAll([
+  const [Setup, Login, GraphView, Home, Users, Account, StackView, Settings] = await $importAll([
     "./views/Setup.html",
     "./views/Login.html",
     "./views/Graph.html",
@@ -10,6 +10,7 @@
     "./views/Users.html",
     "./views/Account.html",
     "./views/Stack.html",
+    "./views/Settings.html",
   ]);
 
   let setupRequired = false;
@@ -57,6 +58,14 @@
     <button class="tab" :class.active="view === 'stack'" @click="view = 'stack'">Stack</button>
     <button class="tab" :class.active="view === 'home'" @click="view = 'home'">Status</button>
     <button class="tab" :class.active="view === 'users'" @click="view = 'users'">Users</button>
+    <button
+      :if="user.role === 'owner'"
+      class="tab"
+      :class.active="view === 'settings'"
+      @click="view = 'settings'"
+    >
+      Settings
+    </button>
     <button class="tab" :class.active="view === 'account'" @click="view = 'account'">
       Account
     </button>
@@ -78,4 +87,5 @@
   <Home :elseif="user && view === 'home'" />
   <Users :elseif="user && view === 'users'" :user />
   <Account :elseif="user && view === 'account'" :user @changed="load" />
+  <Settings :elseif="user && user.role === 'owner' && view === 'settings'" />
 </div>

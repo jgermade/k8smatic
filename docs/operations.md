@@ -61,14 +61,15 @@ What to keep, besides your own applications' data:
 new link.
 
 **Nobody can sign in (lost passkeys, mail broken).** An owner who can still sign in
-fixes it from the Users page (remove the lost passkeys, invite again). If no owner
+fixes it from the Users page (remove the lost passkeys, invite again) or the
+Settings page (the mail server). If no owner
 can, start the UI's data over: save the stack (see Backups), run
 `k8smatic uninstall` (it deletes the users, the settings and the stack) and
 `k8smatic install` for a new setup link, then paste the stack back in the Stack page.
 
-**The mail server changed.** The SMTP settings are set during setup and cannot be
-changed from the UI yet. Passkeys keep working without mail; to change them, start
-the UI's data over as above.
+**The mail server changed.** An owner updates it in the Settings page (see
+[Web UI](web-ui.md#settings)). Passkeys keep working while mail is broken, so an
+owner with a passkey can always fix it.
 
 **The certificate is not issued.** The domain must resolve to the server and port 80
 must be reachable from the internet (Let's Encrypt's HTTP-01 challenge); `install`

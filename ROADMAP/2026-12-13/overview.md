@@ -121,6 +121,5 @@ gantt
 
 ## Open questions
 
-- SMTP settings can only be set during setup; changing them later means starting
-  the UI's data over. A Settings page for owners (verified with a code, like setup)
-  is the likely first item after 0.1.
+None at the moment. (SMTP settings after setup: done 2026-12-13, Settings page,
+`RECORD/2026-12-13.smtp-settings`.)

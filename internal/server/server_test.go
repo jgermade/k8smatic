@@ -14,7 +14,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -192,7 +194,11 @@ type harness struct {
 	mail    *fakeMailer
 	cluster *fakeCluster
 	audit   *memAudit
+	skew    *atomic.Int64 // added to the auth clock, to pass rate limits
 }
+
+// later moves the auth clock forward.
+func (h *harness) later(d time.Duration) { h.skew.Add(int64(d)) }
 
 type memAudit struct {
 	mu     sync.Mutex
@@ -226,12 +232,14 @@ func newHarness(t *testing.T) *harness {
 	_, port, _ := net.SplitHostPort(addr)
 	local := "localhost:" + port
 	audit := &memAudit{}
+	skew := &atomic.Int64{}
+	now := func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }
 	svc, err := auth.New(context.Background(), auth.FileStore{Path: filepath.Join(t.TempDir(), "auth.json")},
-		auth.Options{Mailer: mail, BaseURL: "http://" + local, Audit: audit})
+		auth.Options{Mailer: mail, BaseURL: "http://" + local, Audit: audit, Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}, srv: srv, base: "http://" + local, audit: audit}
+	h := &harness{t: t, svc: svc, mail: mail, cluster: &fakeCluster{}, srv: srv, base: "http://" + local, audit: audit, skew: skew}
 	ui := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ui") })
 	srv.Config.Handler = New(Options{Auth: svc, Cluster: h.cluster, UI: ui, Hosts: []string{addr, local}})
 	srv.Start()

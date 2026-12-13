@@ -93,6 +93,17 @@ test("the setup link makes the first owner and registers a passkey", async () =>
     await expect(owner.getByText("started without a stack file")).toBeVisible();
   }
 
+  // Settings: the owner changes the mail server's From address; it is saved
+  // only after the code sent through it is entered.
+  await owner.getByRole("button", { name: "Settings" }).click();
+  await expect(owner.getByLabel("Host", { exact: true })).toHaveValue("127.0.0.1");
+  await owner.getByLabel("From address").fill("Ops <ops@example.com>");
+  await owner.getByRole("button", { name: "Send code" }).click();
+  await owner.getByLabel("Code", { exact: true }).fill(await takeCode(OWNER));
+  await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("status")).toContainText("Saved");
+  await expect(owner.getByLabel("From address")).toHaveValue("Ops <ops@example.com>");
+
   await owner.getByRole("button", { name: "Account" }).click();
   await expect(owner.locator(".list li")).toHaveCount(1);
   expectClean(ownerProblems);
@@ -147,6 +158,9 @@ test("an admin signs in with an emailed code and cannot manage users", async ({ 
     headers: { Origin: env.base },
   });
   expect(res.status()).toBe(403);
+  // No Settings for admins, and the API agrees.
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+  expect((await page.request.get("/api/settings/smtp")).status()).toBe(403);
   expectClean(problems);
 });
 

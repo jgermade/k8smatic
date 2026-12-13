@@ -1,0 +1,122 @@
+<script :setup lang="ts">
+  // Owners change the mail server here. Like setup, a code goes to the owner
+  // through the new server and nothing is saved until it is entered, so a
+  // wrong server never replaces a working one.
+  import type { SmtpForm, SmtpView } from "../lib/settings";
+  const [SmtpFields] = await $importAll(["../components/SmtpFields.html"]);
+  const { errorMessage } = await import("../lib/api");
+  const { fetchSmtp, startSmtpChange, confirmSmtpChange, formOf, keepsPassword } =
+    await import("../lib/settings");
+
+  let current: SmtpView | null = null;
+  let smtp: SmtpForm = formOf({
+    host: "",
+    port: 587,
+    username: "",
+    from: "",
+    security: "starttls",
+    hasPassword: false,
+  });
+  let step = "form";
+  let sentTo = "";
+  let code = "";
+  let error = "";
+  let notice = "";
+  let busy = false;
+
+  const setSmtp = (e: { key: string; value: string }) => (smtp = { ...smtp, [e.key]: e.value });
+
+  $: passwordHint = current && (current as SmtpView).hasPassword ? "Unchanged" : "";
+  $: keeping = !!current && keepsPassword(current as SmtpView, smtp);
+  $: needsPassword =
+    !!current &&
+    (current as SmtpView).hasPassword &&
+    smtp.username.trim() !== "" &&
+    smtp.password === "" &&
+    !keeping;
+
+  const run = async (fn: () => Promise<void>) => {
+    error = "";
+    notice = "";
+    busy = true;
+    try {
+      await fn();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const load = () =>
+    run(async () => {
+      current = await fetchSmtp();
+      smtp = formOf(current);
+      step = "form";
+    });
+  void load();
+
+  const start = () =>
+    run(async () => {
+      sentTo = (await startSmtpChange(smtp)).sentTo;
+      code = "";
+      step = "code";
+    });
+
+  const confirm = () =>
+    run(async () => {
+      current = await confirmSmtpChange(code);
+      smtp = formOf(current);
+      step = "form";
+      notice = "Saved. Sign-in codes and invitations now go through this server.";
+    });
+</script>
+
+<section class="card narrow">
+  <h2>Settings</h2>
+
+  <form :if="step === 'form'" @submit.prevent="start">
+    <p class="muted">
+      The mail server k8smatic uses for sign-in codes and invitations. To check a change, a code is
+      sent to you through the new server; it is saved only once you enter it.
+    </p>
+    <SmtpFields :smtp="smtp" :passwordHint="passwordHint" @update="setSmtp($event.detail)" />
+    <p :if="keeping" class="muted">The stored password is kept.</p>
+    <p :if="needsPassword" class="alert warn">
+      Enter the password again: the stored one is only used with the same host and username.
+    </p>
+    <div class="row">
+      <button :disabled="busy || !current || needsPassword">
+        {{ busy ? "Sending code..." : "Send code" }}
+      </button>
+      <button type="button" class="secondary" :disabled="busy" @click="load">
+        Discard changes
+      </button>
+    </div>
+  </form>
+
+  <form :elseif="step === 'code'" @submit.prevent="confirm">
+    <p>
+      We sent a 6-digit code to <strong>{{ sentTo }}</strong> through the new server. It expires in
+      10 minutes.
+    </p>
+    <label
+      >Code
+      <input
+        name="code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        required
+        :value="code"
+        @input="code = $event.target.value"
+    /></label>
+    <div class="row">
+      <button :disabled="busy">Save</button>
+      <button type="button" class="link" @click="step = 'form'">Change settings</button>
+    </div>
+  </form>
+
+  <p :if="notice" class="alert notice" role="status">{{ notice }}</p>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+</section>
