@@ -479,7 +479,10 @@ Security invariants:
   supports (`^22.18 || ^24.11 || >=26`, `scripts/versions.sh`) is used as is;
   otherwise `nvm install` (reads `.nvmrc`: 24) when nvm is installed, else a pinned,
   sha256-checked download. `.tmp/tools/node` points at the nvm version or the
-  download. The Makefile puts `.tmp/tools/*/bin` first in PATH. No sudo, nothing
+  download. The Makefile puts `.tmp/tools/*/bin` first in PATH and sets
+  `SHELL := /usr/bin/env sh`: with the default shell, Apple's make 3.81 runs simple
+  commands itself and looks them up in its original PATH (confirmed with strace on
+  a make 3.81 build). No sudo, nothing
   system-wide. `make require` (before test, up, check, web) only checks, and points
   to `make install`.
 - `make install` (`make i`): the toolchain above, then `go mod download`, `npm ci` in

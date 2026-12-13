@@ -3,6 +3,11 @@
 
 # Go and Node.js from `make install` (scripts/tools.sh) come first when present.
 export PATH := $(CURDIR)/.tmp/tools/go/bin:$(CURDIR)/.tmp/tools/node/bin:$(PATH)
+# Run every recipe through a shell: with the default /bin/sh, make runs simple
+# commands itself, and Apple's make 3.81 then looks them up in the PATH it
+# started with, ignoring the one above ("make: go: No such file or directory").
+# Not `env PATH=$(PATH) ...`: that breaks on PATH entries with spaces.
+SHELL := /usr/bin/env sh
 
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
