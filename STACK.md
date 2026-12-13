@@ -473,6 +473,11 @@ Security invariants:
 
 ## Local development
 
+- Prerequisites (`make require`, `scripts/require.sh`, run before install, test, up,
+  check and the web build): Go 1.21+ (GOTOOLCHAIN=auto fetches the `go.mod`
+  version), Node.js in the range vite-plus supports (`^22.18 || ^24.11 || >=26`;
+  CI uses 24), npm and curl. It prints install commands (Homebrew on macOS:
+  `node@24` is keg-only, hence the `brew link`).
 - `make install` (`make i`): `go mod download`, `npm ci` in web/, pinned Mailpit.
   `make test`: unit tests only (Go and web), quicker than `make check`.
 - `make up` (`scripts/dev.sh`): Mailpit (SMTP `127.0.0.1:1025`, UI `:8025`),

@@ -4,7 +4,7 @@
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
-.PHONY: all help install i test up check check-go check-web check-setup web build dist e2e
+.PHONY: all help require install i test up check check-go check-web check-setup web build dist e2e
 
 all: check build
 
@@ -12,24 +12,28 @@ all: check build
 help:
 	@sed -n 's/^## //p' $(MAKEFILE_LIST)
 
+## require: check that Go (1.21+), Node.js (24.11+, or 22.18+), npm and curl are installed
+require:
+	@sh scripts/require.sh
+
 ## install (i): install the dependencies (Go modules, npm packages, Mailpit)
-install:
+install: require
 	go mod download
 	cd web && npm ci
 	sh scripts/mailpit.sh .tmp/bin
 i: install
 
 ## test: unit tests only, Go and web (check also lints; e2e runs the browser)
-test:
+test: require
 	go test ./...
 	cd web && npx vp test run
 
 ## up: local development: Mailpit, the UI rebuilt on change, k8smatic ui (KUBE=, STACK=)
-up:
+up: require
 	sh scripts/dev.sh
 
 ## check: every verification command: format, lint, types, tests (see STACK.md)
-check: check-go check-web check-setup
+check: require check-go check-web check-setup
 
 check-go:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "gofmt: files above need formatting"; exit 1; }
@@ -43,7 +47,7 @@ check-setup:
 	sh scripts/test-setup.sh
 
 ## web: build the web UI into internal/web/dist
-web:
+web: require
 	cd web && npm ci && npx vp build
 
 ## build: build the web UI and the k8smatic binary into bin/

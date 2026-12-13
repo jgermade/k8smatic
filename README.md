@@ -57,7 +57,9 @@ format is described in [`docs/stack-file.md`](docs/stack-file.md).
 
 ## Development
 
-Requirements: Go (version in `go.mod`), Node.js 24, make.
+Requirements: make, curl, Go 1.21 or newer (it downloads the version in `go.mod` by
+itself) and Node.js 24.11+ (22.18+ and 26+ work too; 25 does not). `make require`
+checks them and says how to install what is missing; every target runs it first.
 
 ```sh
 make install   # (make i) Go modules, npm packages and a pinned Mailpit
