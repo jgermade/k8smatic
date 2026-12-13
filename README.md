@@ -57,12 +57,13 @@ format is described in [`docs/stack-file.md`](docs/stack-file.md).
 
 ## Development
 
-Requirements: make, curl, Go 1.21 or newer (it downloads the version in `go.mod` by
-itself) and Node.js 24.11+ (22.18+ and 26+ work too; 25 does not). `make require`
-checks them and says how to install what is missing; every target runs it first.
+Requirements: make, curl and tar. `make install` gets the rest when it is missing:
+Go (1.21+; it downloads the version in `go.mod` by itself) and Node.js (24.11+;
+22.18+ and 26+ work too, 25 does not). Node comes from nvm if you have it (`.nvmrc`),
+otherwise both are downloaded into `.tmp/tools/`, checksum-verified, without sudo.
 
 ```sh
-make install   # (make i) Go modules, npm packages and a pinned Mailpit
+make install   # (make i) Go and Node.js if missing, Go modules, npm packages, Mailpit
 make up        # local development: http://localhost:7979, mail at http://localhost:8025
 make up KUBE=~/k3s.yaml STACK=stack.yaml   # ...against a cluster, with a stack
 make test      # unit tests (Go + web)

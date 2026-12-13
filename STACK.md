@@ -473,12 +473,17 @@ Security invariants:
 
 ## Local development
 
-- Prerequisites (`make require`, `scripts/require.sh`, run before install, test, up,
-  check and the web build): Go 1.21+ (GOTOOLCHAIN=auto fetches the `go.mod`
-  version), Node.js in the range vite-plus supports (`^22.18 || ^24.11 || >=26`;
-  CI uses 24), npm and curl. It prints install commands (Homebrew on macOS:
-  `node@24` is keg-only, hence the `brew link`).
-- `make install` (`make i`): `go mod download`, `npm ci` in web/, pinned Mailpit.
+- Toolchain: `make install` runs `scripts/tools.sh` first. Go 1.21+ in PATH is used
+  as is (GOTOOLCHAIN=auto fetches the `go.mod` version); otherwise Go is downloaded
+  into `.tmp/tools/go` (pinned, sha256 from go.dev). Node.js in the range vite-plus
+  supports (`^22.18 || ^24.11 || >=26`, `scripts/versions.sh`) is used as is;
+  otherwise `nvm install` (reads `.nvmrc`: 24) when nvm is installed, else a pinned,
+  sha256-checked download. `.tmp/tools/node` points at the nvm version or the
+  download. The Makefile puts `.tmp/tools/*/bin` first in PATH. No sudo, nothing
+  system-wide. `make require` (before test, up, check, web) only checks, and points
+  to `make install`.
+- `make install` (`make i`): the toolchain above, then `go mod download`, `npm ci` in
+  web/, pinned Mailpit.
   `make test`: unit tests only (Go and web), quicker than `make check`.
 - `make up` (`scripts/dev.sh`): Mailpit (SMTP `127.0.0.1:1025`, UI `:8025`),
   `vp build --watch` into `internal/web/dist`, and `k8smatic ui` on `:7979` serving

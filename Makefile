@@ -1,6 +1,9 @@
 # Common tasks. The web UI must be built before the Go binary so that
 # go:embed picks it up; Go alone still builds (the UI then answers 503).
 
+# Go and Node.js from `make install` (scripts/tools.sh) come first when present.
+export PATH := $(CURDIR)/.tmp/tools/go/bin:$(CURDIR)/.tmp/tools/node/bin:$(PATH)
+
 VERSION ?= dev
 LDFLAGS := -X github.com/jgermade/k8smatic/internal/version.Version=$(VERSION)
 
@@ -12,12 +15,14 @@ all: check build
 help:
 	@sed -n 's/^## //p' $(MAKEFILE_LIST)
 
-## require: check that Go (1.21+), Node.js (24.11+, or 22.18+), npm and curl are installed
+## require: check Go (1.21+), Node.js (24.11+, 22.18+ or 26+), curl and tar
 require:
 	@sh scripts/require.sh
 
-## install (i): install the dependencies (Go modules, npm packages, Mailpit)
-install: require
+## install (i): Go and Node.js if missing (Node via nvm when present), then Go modules, npm packages, Mailpit
+install:
+	@sh scripts/tools.sh
+	@sh scripts/require.sh
 	go mod download
 	cd web && npm ci
 	sh scripts/mailpit.sh .tmp/bin
