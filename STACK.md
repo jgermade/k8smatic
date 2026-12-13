@@ -32,7 +32,8 @@ internal/k3s/        pinned k3s releases + checksums, config.yaml, systemd unit,
 internal/helmcli/    optional helm CLI for manual use: pinned to the SDK version, tarball checksums
 internal/bootstrap/  idempotent init: plan, firewall, install, service, readiness; Uninstall
 internal/stack/      stack file schema (k8smatic/v1), strict validation, order, values, JSON Schema
-internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune
+internal/apply/      apply with the Helm 4 SDK: install/upgrade, digest labels, orphans, prune,
+                     diff (dry-run render + SSA dry run) and drift repair
 internal/status/     cluster report: nodes, releases, object health (kstatus), stack comparison
 internal/graph/      resource graph: Build (pure), Watch (informers), Hub (one watch per identity)
 internal/inspect/    details panel reads: events, Pod logs, Helm release values (masked)
@@ -136,11 +137,25 @@ Apply internals:
 
 - Releases carry the labels `k8smatic.dev/stack=<name>` and `k8smatic.dev/digest`
   (sha256 of chart files + computed values, 40 hex). An unchanged digest means no new
-  revision.
+  revision, unless the live objects drifted (see below).
+- The stack is the source of truth: upgrades of server-side-applied releases force
+  conflicts, taking over fields other managers set (`kubectl scale`, a manual edit).
+  Client-side releases (e.g. made by the Helm 3 CLI) get Helm's three-way merge.
+- Drift: when the digest is unchanged, apply runs the same check as `diff`; if any
+  object would change, the release is upgraded again and reported as `repaired`.
 - A release that exists without this stack's label is refused unless `adopt: true`.
 - A release whose revisions all failed is reinstalled (`Replace`), not upgraded.
 - Classic repositories are used by URL (no `helm repo add`); OCI uses the
   `helm registry login` credentials. Charts are cached under the user cache dir.
+- `k8smatic diff` (decided 2026-12-13) renders each release as apply would (a Helm
+  dry run with `DryRunServer`, so `lookup` works), then compares every object with the
+  live one through a server-side apply dry run (field manager `k8smatic`, forced).
+  Output: a unified diff per object (create / update / delete, plus orphaned
+  releases), `--json` for tools; exit 0 no changes, 1 changes, 2 error. Volatile
+  metadata and `status` are ignored. Secret `data`/`stringData` values are never
+  printed: they show as `(hidden)` or `(hidden, changed)`.
+- Server-side apply semantics: a field another manager added that the chart does not
+  set (an extra label, an annotation) is kept by apply, so diff does not report it.
 - YAML is parsed as YAML 1.1 (sigs.k8s.io/yaml): unquoted `y`, `n`, `no`, `on`... are
   booleans. Quote such strings.
 

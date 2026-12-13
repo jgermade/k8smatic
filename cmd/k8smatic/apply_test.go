@@ -15,6 +15,10 @@ import (
 	kubefake "helm.sh/helm/v4/pkg/kube/fake"
 	"helm.sh/helm/v4/pkg/storage"
 	"helm.sh/helm/v4/pkg/storage/driver"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/jgermade/k8smatic/internal/apply"
 )
@@ -31,7 +35,8 @@ func setupApply(t *testing.T) (stackDir, configRoot string, gotKubeconfig *strin
 
 	var got string
 	mem := driver.NewMemory()
-	origHelm, origDir, origCache := newHelm, configDir, cacheDir
+	origHelm, origDir, origCache, origObjects := newHelm, configDir, cacheDir, newObjects
+	newObjects = func(string, string) (apply.Objects, error) { return fakeObjects(), nil }
 	newHelm = func(kubeconfig, cache string) (apply.Helm, error) {
 		got = kubeconfig
 		return apply.Helm{
@@ -48,8 +53,19 @@ func setupApply(t *testing.T) (stackDir, configRoot string, gotKubeconfig *strin
 	}
 	configDir = func() (string, error) { return configRoot, nil }
 	cacheDir = func() (string, error) { return t.TempDir(), nil }
-	t.Cleanup(func() { newHelm, configDir, cacheDir = origHelm, origDir, origCache })
+	t.Cleanup(func() { newHelm, configDir, cacheDir, newObjects = origHelm, origDir, origCache, origObjects })
 	return stackDir, configRoot, &got
+}
+
+// fakeObjects is an empty cluster: the objects Helm's fake client
+// "created" are not there, which apply and diff see as drift.
+func fakeObjects() apply.Objects {
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, meta.RESTScopeNamespace)
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		{Version: "v1", Resource: "configmaps"}: "ConfigMapList",
+	})
+	return apply.Objects{Dynamic: dyn, Mapper: mapper}
 }
 
 func applyCmd(args ...string) (int, string, string) {
@@ -79,9 +95,10 @@ func TestApplyCommand(t *testing.T) {
 		t.Errorf("kubeconfig = %s, want the one saved by init (%s)", *got, kc)
 	}
 
-	code, out, _ = applyCmd("-f", stackFile)
-	if code != 0 || !strings.Contains(out, "unchanged") {
-		t.Fatalf("re-apply: %d %s", code, out)
+	code, out, errOut = applyCmd("-f", stackFile)
+	// Same stack, but the ConfigMap is missing from the cluster: repaired.
+	if code != 0 || !strings.Contains(out, "repaired") {
+		t.Fatalf("re-apply: %d %s %s", code, out, errOut)
 	}
 
 	other := filepath.Join(t.TempDir(), "kc")

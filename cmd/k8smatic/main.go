@@ -19,6 +19,7 @@ Usage:
 Commands:
   preflight   Check whether a host is ready for k3s (read-only)
   init        Install or update k3s on a host (idempotent)
+  diff        Show what apply would change, object by object (dry run)
   apply       Install or upgrade the releases of a stack file
   install     Deploy the web UI into the cluster, or update it
   uninstall   Remove the in-cluster web UI (and undo init --local)
@@ -47,6 +48,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runPreflight(ctx, args[1:], stdout, stderr)
 	case "init":
 		return runInit(ctx, args[1:], stdout, stderr)
+	case "diff":
+		return runDiff(ctx, args[1:], stdout, stderr)
 	case "apply":
 		return runApply(ctx, args[1:], stdout, stderr)
 	case "status":

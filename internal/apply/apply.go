@@ -57,15 +57,21 @@ type Options struct {
 	// Getenv resolves set entries with env; default os.LookupEnv.
 	Getenv func(string) (string, bool)
 	Out    io.Writer
+	// Objects, when set, lets Apply check releases whose stack did not change
+	// for drift and repair it. Without it they are skipped as unchanged.
+	Objects *Objects
 }
 
 // Action is what happened to a release.
 type Action string
 
 const (
-	Installed   Action = "installed"
-	Upgraded    Action = "upgraded"
-	Unchanged   Action = "unchanged"
+	Installed Action = "installed"
+	Upgraded  Action = "upgraded"
+	Unchanged Action = "unchanged"
+	// Repaired: the stack did not change but objects had drifted from it
+	// (edited by hand or by another tool), so it was applied again.
+	Repaired    Action = "repaired"
 	Orphaned    Action = "orphaned"
 	Uninstalled Action = "uninstalled"
 )
@@ -106,7 +112,7 @@ func Apply(ctx context.Context, h Helm, s *stack.Stack, opts Options) ([]Outcome
 	}
 	var outcomes []Outcome
 	for _, r := range releases {
-		o, err := applyRelease(ctx, h, s, r, values[r.ID()])
+		o, err := applyRelease(ctx, h, opts.Objects, s, r, values[r.ID()])
 		if err != nil {
 			return outcomes, fmt.Errorf("%s: %w", r.ID(), err)
 		}
@@ -147,7 +153,7 @@ func revision(o Outcome) string {
 	return fmt.Sprintf(" (revision %d)", o.Revision)
 }
 
-func applyRelease(ctx context.Context, h Helm, s *stack.Stack, r stack.Release, values map[string]any) (Outcome, error) {
+func applyRelease(ctx context.Context, h Helm, objs *Objects, s *stack.Stack, r stack.Release, values map[string]any) (Outcome, error) {
 	out := Outcome{ID: r.ID()}
 	cfg, err := h.Config(r.Namespace)
 	if err != nil {
@@ -185,8 +191,20 @@ func applyRelease(ctx context.Context, h Helm, s *stack.Stack, r stack.Release, 
 	if current != nil && current.Info != nil && current.Info.Status == rcommon.StatusDeployed &&
 		current.Labels[DigestLabel] == digest && current.Labels[StackLabel] == s.Metadata.Name {
 		out.Action, out.Revision = Unchanged, current.Version
-		return out, nil
+		if objs == nil {
+			return out, nil
+		}
+		// Same stack, but the objects may have been changed behind its back:
+		// apply again only if diff finds something to undo.
+		d, err := diffRelease(ctx, h, *objs, s, r, values)
+		if err != nil {
+			return out, fmt.Errorf("check drift: %w", err)
+		}
+		if len(d.Changes) == 0 {
+			return out, nil
+		}
 	}
+	repair := out.Action == Unchanged
 
 	var rel ri.Releaser
 	if current == nil || !deployed {
@@ -202,6 +220,9 @@ func applyRelease(ctx context.Context, h Helm, s *stack.Stack, r stack.Release, 
 		in.Timeout = r.TimeoutDuration()
 		in.Labels = labels
 		in.TakeOwnership = r.Adopt
+		// The stack is the source of truth: take over fields other managers
+		// set, as diff's dry run assumes.
+		in.ForceConflicts = true
 		rel, err = in.RunWithContext(ctx, ch, values)
 		out.Action = Installed
 	} else {
@@ -212,8 +233,14 @@ func applyRelease(ctx context.Context, h Helm, s *stack.Stack, r stack.Release, 
 		up.Timeout = r.TimeoutDuration()
 		up.Labels = labels
 		up.TakeOwnership = r.Adopt
+		// Only valid with server-side apply; a client-side release gets a
+		// three-way merge, which overwrites drifted fields anyway.
+		up.ForceConflicts = current.ApplyMethod == string(release.ApplyMethodServerSideApply)
 		rel, err = up.RunWithContext(ctx, r.Name, ch, values)
 		out.Action = Upgraded
+		if repair {
+			out.Action = Repaired
+		}
 	}
 	if err != nil {
 		return out, err

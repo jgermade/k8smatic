@@ -84,8 +84,13 @@ func runApply(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	objs, err := newObjects(*kubeconfig, cache)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 	fmt.Fprintf(stdout, "Applying stack %q (%d releases)\n", s.Metadata.Name, len(s.Releases))
-	if _, err := apply.Apply(ctx, h, s, apply.Options{Prune: *prune, Out: stdout}); err != nil {
+	if _, err := apply.Apply(ctx, h, s, apply.Options{Prune: *prune, Out: stdout, Objects: &objs}); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
