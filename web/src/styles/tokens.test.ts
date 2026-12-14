@@ -30,6 +30,7 @@ const pairs: [string, string][] = [
       [t, "surface"],
       [t, "bg"],
       [t, "surface-sunken"],
+      [t, "surface-raised"],
     ],
   ),
   ["ok", "ok-soft"],

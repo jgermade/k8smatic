@@ -83,7 +83,31 @@
   --radius: 2px;
   --radius-lg: 3px;
   --tick: 9px; /* corner registration marks on panels */
-  --shadow-overlay: 4px 4px 0 light-dark(#16171b, #000000);
+  /* Depth: sheets of paper on a desk, lit from above. Layered shadows in the
+     ink's warm hue (never plain black), stronger in dark, where raised
+     surfaces also get lighter (--surface-raised) since shadows barely show.
+     raise-1: controls; raise-2: panels and the top bar; raise-3: what floats
+     over the page (details panel, popovers, confirmations). */
+  --surface-raised: light-dark(#fffdf8, #1d1e22);
+  --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.6));
+  --raise-1:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+    0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+    0 3px 4px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+  --raise-2:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 2.5px 3px -0.4px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 5px 7px -0.8px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 11px 14px -1.2px color-mix(in srgb, var(--sh) 55%, transparent);
+  --raise-3:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 4px 5px -0.3px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 9px 11px -0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 18px 22px -0.9px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+  /* The top edge catching the light, and a surface pressed into the paper */
+  --edge-light: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.06));
+  --press: inset 0 1px 3px color-mix(in srgb, var(--sh) 90%, transparent);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
 }
 
