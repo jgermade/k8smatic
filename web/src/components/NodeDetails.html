@@ -1,0 +1,438 @@
+<script :setup="{ node, live, changes }" lang="ts">
+  // The details panel of a graph node: what the graph knows, and with `live`
+  // (a cluster behind it) its events, Pod logs and Helm release values.
+  // With `changes` (the visual diff) a Diff tab shows what applying the
+  // stack would do to the objects behind the node. Read-only.
+  import type { ViewNode } from "../lib/graph";
+  import type { ObjectChange } from "../lib/diff";
+  const { diffLines, ACTION_LABEL } = await import("../lib/diff");
+  const { available } = await import("../lib/actions");
+  const [NodeActions] = await $importAll(["./NodeActions.html"]);
+  import type { KubeEvent, Logs, ReleaseInfo } from "../lib/inspect";
+  const { ICON, shapeFor, changeIcon } = await import("../lib/icons");
+  const { errorMessage } = await import("../lib/api");
+  const { fetchEvents, fetchLogs, fetchRelease, splitRelease, podsOf, shortTimes, age } =
+    await import("../lib/inspect");
+
+  let tab = "details";
+  let pod = "";
+  let container = "";
+  let follow = false;
+  let loading = false;
+  let error = "";
+  let events: KubeEvent[] = [];
+  let logs: Logs | null = null;
+  let release: ReleaseInfo | null = null;
+
+  const n = () => node as ViewNode;
+  // Snapshots replace the node object every few seconds; what is shown only
+  // reloads when the node's ID changes.
+  $: nodeId = n().id;
+  $: pods = podsOf(n().members);
+  $: rel =
+    n().group === "release" ? splitRelease(n().name) : n().group ? null : splitRelease(n().release);
+  $: diffs = changes
+    ? n()
+        .members.map((id) => (changes as Map<string, ObjectChange>).get(id))
+        .filter((c): c is ObjectChange => !!c)
+    : [];
+  $: hasActions = (() => {
+    const a = available(n());
+    return !!a.workload || a.pods.length > 0;
+  })();
+  // An object that would be created does not exist yet: nothing to read.
+  $: exists = n().change !== "create";
+  $: tabs = [
+    "details",
+    ...(diffs.length ? ["diff"] : []),
+    ...(live && exists ? ["events"] : []),
+    ...(live && exists && pods.length && !n().group ? ["logs"] : []),
+    ...(live && exists && rel ? ["values"] : []),
+    ...(live && exists && (rel || hasActions) ? ["actions"] : []),
+  ];
+  const objectName = (c: ObjectChange) =>
+    `${c.kind} ${c.namespace ? c.namespace + "/" : ""}${c.name}`;
+  const short = (id: string) => id.split("/").slice(1).join("/");
+
+  // Loads what the open tab shows. Triggered by the node, the tab and the
+  // log target; the sequence number lives in a closure so the effect never
+  // writes what it reads.
+  const load = (() => {
+    let seq = 0;
+    return async (id: string, t: string, p: string, c: string) => {
+      const mine = ++seq;
+      const current = () => mine === seq;
+      if (t === "details" || t === "diff" || t === "actions") return;
+      // Read nothing else before this await: the effect would subscribe to
+      // it (the node object changes with every snapshot).
+      await Promise.resolve();
+      if (!current()) return;
+      loading = true;
+      error = "";
+      try {
+        if (t === "events") {
+          const got = await fetchEvents([...(n().related ?? []), ...n().members]);
+          if (current()) events = got;
+        } else if (t === "logs") {
+          const target = pods.find((x) => x.name === p) ?? pods[0];
+          const got = await fetchLogs(target.namespace, target.name, c);
+          if (current()) logs = got;
+        } else if (t === "values" && rel) {
+          const got = await fetchRelease(rel.namespace, rel.name);
+          if (current()) release = got;
+        }
+      } catch (err) {
+        if (current()) error = errorMessage(err);
+      } finally {
+        if (current()) loading = false;
+      }
+      void id;
+    };
+  })();
+  $: void load(nodeId, tab, pod, container);
+
+  // A different node: back to its details, and forget the old log target.
+  const reset = (() => {
+    let seen = "";
+    return (id: string) => {
+      if (id === seen) return;
+      seen = id;
+      tab = "details";
+      pod = "";
+      container = "";
+      follow = false;
+      events = [];
+      logs = null;
+      release = null;
+    };
+  })();
+  $: reset(nodeId);
+
+  // Follow polls the open log every 3 s.
+  const timer = setInterval(() => {
+    if (follow && tab === "logs") void load(n().id, "logs", pod, container);
+  }, 3000);
+  $destroyed(() => clearInterval(timer));
+
+  const refresh = () => void load(nodeId, tab, pod, container);
+  const pickPod = (name: string) => {
+    pod = name;
+    container = "";
+  };
+  const label = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+</script>
+
+<aside class="nd card" aria-label="Details">
+  <div class="row spread">
+    <span class="row nd-badges">
+      <span :if="exists" class="badge" :class="node.health"
+        ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path fill-rule="evenodd" :d="shapeFor(node.health)" /></svg
+        >{{ node.health }}</span
+      >
+      <span :if="node.change" class="badge" :class="`chg-${node.change}`"
+        ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path :d="changeIcon(node.change)" /></svg
+        >{{ ACTION_LABEL[node.change] }}</span
+      >
+    </span>
+    <button class="link icon-button" aria-label="Close details" @click="$emit('close')">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>
+    </button>
+  </div>
+  <h3>{{ node.kind }}</h3>
+  <p class="id nd-name">{{ node.name }}</p>
+
+  <div :if="tabs.length > 1" class="nd-tabs" role="tablist">
+    <button
+      :each="t in tabs"
+      :key="t"
+      class="nd-tab"
+      role="tab"
+      :aria-selected="String(tab === t)"
+      :class.active="tab === t"
+      @click="tab = t"
+    >
+      {{ label(t) }}
+    </button>
+  </div>
+
+  <div :if="tab === 'details'" role="tabpanel">
+    <dl class="nd-facts">
+      <div :if="node.namespace">
+        <dt>Namespace</dt>
+        <dd class="id">{{ node.namespace }}</dd>
+      </div>
+      <div :if="node.release">
+        <dt>Release</dt>
+        <dd class="id">{{ node.release }}</dd>
+      </div>
+      <div :if="node.count > 1 || node.group">
+        <dt>Objects</dt>
+        <dd>{{ node.count }}</dd>
+      </div>
+    </dl>
+    <p :if="!exists" class="muted">Not in the cluster yet: the next apply creates it.</p>
+    <p :if="node.message" class="alert" :class="node.health === 'unhealthy' ? 'error' : 'warn'">
+      {{ node.message }}
+    </p>
+    <button :if="node.group" class="secondary" @click="$emit('expand', node.id)">
+      Expand {{ node.group }}
+    </button>
+    <div :if="node.members.length > 1 && !node.group">
+      <h3>Members</h3>
+      <ul class="nd-members">
+        <li :each="m in node.members" :key="m" class="id">{{ short(m) }}</li>
+      </ul>
+    </div>
+  </div>
+
+  <div :elseif="tab === 'actions'" role="tabpanel">
+    <NodeActions :node="node" :rel="rel" @changed="$emit('changed')" />
+  </div>
+
+  <div :elseif="tab === 'diff'" role="tabpanel">
+    <div :each="c in diffs" :key="c.action + c.kind + c.namespace + c.name" class="nd-change">
+      <div class="row">
+        <span class="badge" :class="`chg-${c.action}`"
+          ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path :d="changeIcon(c.action)" /></svg
+          >{{ ACTION_LABEL[c.action] }}</span
+        >
+        <span class="id">{{ objectName(c) }}</span>
+      </div>
+      <pre class="nd-logs nd-diff"><span
+          :each="l in diffLines(c.diff)"
+          :class="`dl-${l.kind}`"
+        >{{ l.text }}</span></pre>
+    </div>
+    <p class="muted">Secret values are never shown. Apply with <code>k8smatic apply</code>.</p>
+  </div>
+
+  <div :else role="tabpanel">
+    <div class="row nd-bar">
+      <label :if="tab === 'logs' && pods.length > 1" class="grow"
+        >Pod
+        <select :value="pod || pods[0].name" @change="pickPod($event.target.value)">
+          <button>
+            <selectedcontent></selectedcontent
+            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+          </button>
+          <!-- The parser copies the first option into <selectedcontent> before
+               jq79 runs: keep it static (see STACK.md, Design system). -->
+          <option value="" hidden></option>
+          <option :each="p in pods" :value="p.name">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>{{ p.name }}</span>
+          </option>
+        </select>
+      </label>
+      <label :if="tab === 'logs' && logs && logs.containers.length > 1" class="grow"
+        >Container
+        <select :value="logs.container" @change="container = $event.target.value">
+          <button>
+            <selectedcontent></selectedcontent
+            ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.caret" /></svg>
+          </button>
+          <!-- The parser copies the first option into <selectedcontent> before
+               jq79 runs: keep it static (see STACK.md, Design system). -->
+          <option value="" hidden></option>
+          <option :each="c in logs.containers" :value="c">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.check" /></svg
+            ><span>{{ c }}</span>
+          </option>
+        </select>
+      </label>
+    </div>
+    <div class="row nd-bar">
+      <button class="secondary" :disabled="loading" @click="refresh">
+        {{ loading ? "Loading..." : "Refresh" }}
+      </button>
+      <label :if="tab === 'logs'" class="choice"
+        ><input type="checkbox" :checked="follow" @change="follow = $event.target.checked" /><svg
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <rect class="frame" x="0.5" y="0.5" width="15" height="15" rx="1" />
+          <path class="mark tick" d="M3.5 8.5 L6.5 11.5 L12.5 4.5" /></svg
+        >Follow</label
+      >
+    </div>
+
+    <p :if="error" class="alert error" role="alert">{{ error }}</p>
+
+    <div :if="tab === 'events'">
+      <p :if="!loading && !error && !events.length" class="muted">No recent events.</p>
+      <ul class="nd-events">
+        <li :each="e in events" :key="e.id" :class="e.type === 'Warning' ? 'warning' : ''">
+          <div class="row spread">
+            <strong class="id">{{ e.reason }}</strong>
+            <span class="muted nd-meta"
+              >{{ e.count > 1 ? e.count + "x" : "" }} {{ age(e.last) }}</span
+            >
+          </div>
+          <div class="muted nd-meta id">{{ e.object }}</div>
+          <div>{{ e.message }}</div>
+        </li>
+      </ul>
+    </div>
+
+    <div :if="tab === 'logs' && logs">
+      <p :if="logs.unavailable" class="alert warn">{{ logs.unavailable }}</p>
+      <p :elseif="!logs.text" class="muted">The log is empty.</p>
+      <pre :else class="nd-logs">{{ shortTimes(logs.text) }}</pre>
+      <p :if="logs.truncated" class="muted">Cut at 512 KB: the newest lines may be missing.</p>
+    </div>
+
+    <div :if="tab === 'values' && release">
+      <dl class="nd-facts">
+        <div>
+          <dt>Chart</dt>
+          <dd class="id">{{ release.chart }} {{ release.version }}</dd>
+        </div>
+        <div>
+          <dt>Revision</dt>
+          <dd>{{ release.revision }} ({{ release.status }})</dd>
+        </div>
+      </dl>
+      <p :if="release.masked && release.masked.length" class="muted">
+        Hidden because they look secret: {{ release.masked.join(", ") }}. Use
+        <code>helm get values</code> to read them.
+      </p>
+      <pre class="nd-logs">{{ release.values.trim() || "# no user-supplied values" }}</pre>
+    </div>
+  </div>
+</aside>
+
+<style>
+  .nd {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    width: min(440px, calc(100% - 2 * var(--space-3)));
+    max-height: calc(100% - 2 * var(--space-3));
+    overflow: auto;
+    /* Floats over the graph */
+    box-shadow: var(--edge-light), var(--raise-3);
+  }
+  .nd-badges {
+    gap: var(--space-2);
+  }
+  .nd-change {
+    margin-bottom: var(--space-4);
+  }
+  .nd-change .row {
+    align-items: center;
+    margin-bottom: var(--space-2);
+  }
+  .nd-diff {
+    white-space: pre;
+    overflow-x: auto;
+    word-break: normal;
+  }
+  .nd-diff span {
+    display: block;
+    min-height: 1.5em;
+  }
+  .nd-diff .dl-add {
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+  .nd-diff .dl-del {
+    color: var(--bad);
+    background: var(--bad-soft);
+  }
+  .nd-diff .dl-hunk {
+    color: var(--change);
+  }
+  .nd-diff .dl-file {
+    color: var(--fg-muted);
+  }
+  .nd-name {
+    margin: 0;
+    word-break: break-all;
+  }
+  .nd-tabs {
+    display: flex;
+    gap: 0;
+    margin: var(--space-4) 0 var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  button.nd-tab {
+    background: none;
+    color: var(--fg-muted);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    min-height: 32px;
+    padding: 4px var(--space-3);
+    margin-bottom: -1px;
+  }
+  button.nd-tab:hover:not(:disabled) {
+    background: none;
+    color: var(--fg);
+    border-color: transparent;
+    border-bottom-color: var(--line-strong);
+  }
+  button.nd-tab.active,
+  button.nd-tab.active:hover:not(:disabled) {
+    color: var(--fg);
+    border-bottom-color: var(--accent);
+  }
+  .nd-bar {
+    align-items: end;
+    margin-bottom: var(--space-2);
+  }
+  .nd-facts {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-3) 0;
+  }
+  .nd-facts > div {
+    display: grid;
+    grid-template-columns: 6.5rem 1fr;
+    gap: var(--space-3);
+  }
+  .nd-facts dt {
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+    align-self: center;
+  }
+  .nd-facts dd {
+    margin: 0;
+  }
+  .nd-members {
+    margin: 0;
+    padding-left: var(--space-4);
+    font-size: var(--text-xs);
+  }
+  .nd-events {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .nd-events li {
+    padding: var(--space-2) 0 var(--space-2) var(--space-3);
+    border-left: 3px solid var(--line-strong);
+    margin-bottom: var(--space-2);
+  }
+  .nd-events li.warning {
+    border-left-color: var(--warn);
+  }
+  .nd-meta {
+    font-size: var(--text-xs);
+  }
+  .nd-logs {
+    margin: 0;
+    padding: var(--space-3);
+    max-height: 50vh;
+    overflow: auto;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+</style>

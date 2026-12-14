@@ -1,0 +1,154 @@
+/*
+ * k8smatic design tokens: "technical drawing". Warm paper and ink in light,
+ * graphite and pale ink in dark ("night shift"). One definition per token:
+ * light-dark() follows the element's color-scheme, which follows the system
+ * unless [data-theme] forces one.
+ *
+ * Color carries meaning: ink for structure and primary actions, one signal
+ * indigo for links, focus and selection, and the health and diff colors only
+ * for state. Every text pair meets WCAG AA (4.5:1) in both schemes; tokens.test.ts
+ * checks it. Keep values as #rrggbb so the test can read them.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Paper, panels and rules */
+  --bg: light-dark(#e0dbd0, #0a0b0d); /* the desk: deeper than the sheets on it */
+  --surface: light-dark(#fefdfa, #1c1d22);
+  --surface-sunken: light-dark(#f2eee6, #121317);
+  --line: light-dark(#d9d1c1, #303137);
+  --line-strong: light-dark(#a69c88, #4c4d55);
+  --grid: light-dark(#c9c1b1, #1d1e24);
+  /* The graph's drawing board and the node cards on it. In dark the board
+     is lifted off the sheet so the drawing reads, and nodes sit above it. */
+  --board: light-dark(#f2eee6, #22242b);
+  --board-dot: light-dark(#c9c1b1, #3b3d46);
+  --node: light-dark(#ffffff, #2f3139);
+
+  /* Ink */
+  --fg: light-dark(#16171b, #ebe7de);
+  --fg-muted: light-dark(#5b574e, #a09b8f);
+  /* Four text levels: --fg primary, --fg-muted supporting, --fg-subtle
+     metadata (counts, timestamps; on sheets only), --fg-disabled. */
+  --fg-subtle: light-dark(#67625a, #8e897e);
+  --fg-disabled: light-dark(#9a9488, #5f5b54);
+
+  /* Chrome: the top bar is always ink, in both schemes */
+  --chrome-bg: light-dark(#16171b, #08090a);
+  --chrome-fg: light-dark(#efebe3, #ebe7de);
+  --chrome-muted: light-dark(#a6a093, #8e897e);
+  --chrome-accent: light-dark(#8f8bff, #a29eff); /* the signal on ink */
+  /* The mark: a warm grey gear around an indigo helm. */
+  --mark-gear: light-dark(#6b675e, #a6a093);
+  --mark-helm: light-dark(#5f5aec, #b8b5ff);
+  --chrome-mark-gear: #a6a093;
+  --chrome-mark-helm: #b8b5ff;
+
+  /* Signal: links, focus, selection, the brand mark */
+  --accent: light-dark(#3b36d1, #a29eff);
+  --accent-fg: light-dark(#ffffff, #121130);
+  --accent-soft: light-dark(#e5e3f7, #23214a);
+
+  /* Health, the same four everywhere (badges, graph nodes, lists) */
+  --ok: light-dark(#17663a, #5cc98b);
+  --ok-soft: light-dark(#e0ecdf, #132a1c);
+  --warn: light-dark(#7a4c00, #e6ae4f);
+  --warn-soft: light-dark(#f3e7cc, #2e2410);
+  --bad: light-dark(#a62a17, #f07a66);
+  --bad-soft: light-dark(#f4dfd6, #36190f);
+  --unknown: light-dark(#625e55, #a29d92);
+  --unknown-soft: light-dark(#e6e1d6, #222220);
+
+  /* Diff (M4): added = ok, removed = bad, changed = its own hue */
+  --change: light-dark(#0b5f77, #5cc3dc);
+  --change-soft: light-dark(#d9e9ec, #0f2a31);
+
+  /* Type: system faces only (no font files); monospace carries the voice */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* One scale, five steps that are used: 12 labels, 14 text, 16 section
+     titles, 20 subheads, 28 the view title. 11px is for status tags and the
+     graph only. Sentence case everywhere; capitals only in status tags. */
+  --text-2xs: 0.6875rem; /* 11px: status tags, graph */
+  --text-xs: 0.75rem; /* 12px: labels */
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem; /* 14px: text */
+  --text-md: 1rem; /* 16px: section titles */
+  --text-lg: 1.25rem; /* 20px */
+  --text-xl: 1.75rem; /* 28px: the view title */
+  --leading: 1.45;
+  --tracking-label: 0.08em;
+
+  /* Space: a 4px grid; the paper grid is 16px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --grid-step: 16px;
+
+  /* Shape: drawn, not rounded */
+  --radius-sm: 1px;
+  --radius: 2px;
+  --radius-lg: 3px;
+  --tick: 9px; /* corner registration marks on panels */
+  /* Depth: sheets of paper on a desk, lit from above. Layered shadows in the
+     ink's warm hue (never plain black), stronger in dark, where raised
+     surfaces also get lighter (--surface-raised) since shadows barely show.
+     raise-1: controls; raise-2: panels and the top bar; raise-3: what floats
+     over the page (details panel, popovers, confirmations). */
+  --surface-raised: light-dark(#ffffff, #25262c);
+  /* Light on the desk: an indigo glow from the top left, warm from the right */
+  --wash-signal: light-dark(rgb(59 54 209 / 0.12), rgb(162 158 255 / 0.1));
+  --wash-warm: light-dark(rgb(255 248 232 / 0.7), rgb(230 174 79 / 0.05));
+  /* Dark: shadows barely read, so they are lighter and every raise
+     carries a 1px light ring (--ring) instead. */
+  --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.35));
+  --ring: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08));
+  --raise-1:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+    0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+    0 3px 4px -1.2px color-mix(in srgb, var(--sh) 60%, transparent), var(--ring);
+  --raise-2:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 2.5px 3px -0.4px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 5px 7px -0.8px color-mix(in srgb, var(--sh) 60%, transparent),
+    0 11px 14px -1.2px color-mix(in srgb, var(--sh) 55%, transparent), var(--ring);
+  --raise-3:
+    0 0.5px 0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 4px 5px -0.3px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 9px 11px -0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 18px 22px -0.9px color-mix(in srgb, var(--sh) 55%, transparent),
+    0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent), var(--ring);
+  /* The top edge catching the light, and a surface pressed into the paper */
+  --edge-light: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.06));
+  --press: inset 0 1px 3px color-mix(in srgb, var(--sh) 90%, transparent);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+  /* Motion: short answers to the pointer, one ease-out, no overshoot.
+     Hover in, hover out, a press, a panel opening. */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-field: 140ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-in: 0ms;
+    --m-out: 0ms;
+    --m-press: 0ms;
+    --m-panel: 0ms;
+    --m-field: 0ms;
+  }
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}

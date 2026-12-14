@@ -1,0 +1,151 @@
+<script :setup lang="ts">
+  // The stack the UI compares and applies. In the cluster it is a ConfigMap
+  // that signed-in users edit here; with `k8smatic ui -f` it is a file on
+  // that machine, shown read-only.
+  import type { StackDoc } from "../lib/stack";
+  const { errorMessage, ApiError } = await import("../lib/api");
+  const { fetchStack, saveStack, problemsOf } = await import("../lib/stack");
+
+  let doc: StackDoc | null = null;
+  let text = "";
+  let loading = true;
+  let saving = false;
+  let error = "";
+  let conflict = false;
+  let problems: string[] = [];
+  let saved = "";
+
+  $: dirty = !!doc && text !== (doc as StackDoc).text;
+
+  const load = async () => {
+    loading = true;
+    error = "";
+    conflict = false;
+    problems = [];
+    try {
+      doc = await fetchStack();
+      text = doc.text;
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      loading = false;
+    }
+  };
+  void load();
+
+  const save = async () => {
+    if (!doc) return;
+    saving = true;
+    error = "";
+    conflict = false;
+    problems = [];
+    saved = "";
+    try {
+      doc = await saveStack(text, doc.exists ? doc.version : "");
+      text = doc.text;
+      saved = "Saved. Compare it with the cluster from the Graph page.";
+    } catch (err) {
+      problems = problemsOf(err);
+      conflict = err instanceof ApiError && err.status === 409;
+      error = problems.length ? "Not saved: the stack is not valid." : errorMessage(err);
+    } finally {
+      saving = false;
+    }
+  };
+</script>
+
+<section class="card stack-card">
+  <header class="view-head">
+    <div>
+      <h1>Stack</h1>
+      <p class="state">
+        The releases this cluster should run. Compare it with the cluster from the graph.
+      </p>
+    </div>
+    <div :if="doc && doc.location" class="actions">
+      <span class="muted id">{{ doc.location }}</span>
+    </div>
+  </header>
+  <p :if="loading" class="muted">Loading...</p>
+  <p :if="error" class="alert error" role="alert">
+    {{ error }}
+    <button :if="conflict" class="link" @click="load">Reload (drops your edits)</button>
+  </p>
+  <ul :if="problems.length" class="stack-problems" aria-label="Problems">
+    <li :each="p in problems" :key="p" class="id">{{ p }}</li>
+  </ul>
+  <p :if="saved" class="alert notice" role="status">{{ saved }}</p>
+
+  <div :if="doc && doc.source === 'none'">
+    <p>
+      This UI was started without a stack file, so there is nothing to compare or apply. Start it
+      with <code>k8smatic ui -f stack.yaml</code>.
+    </p>
+  </div>
+
+  <div :if="doc && doc.source === 'file'">
+    <p class="muted">
+      A file on the machine running <code>k8smatic ui</code>: edit it there. Compare and Apply read
+      it again each time.
+    </p>
+    <pre class="stack-text">{{ doc.text }}</pre>
+  </div>
+
+  <form :if="doc && doc.source === 'cluster'" @submit.prevent="save">
+    <p class="muted">
+      Kept in the ConfigMap <code>{{ doc.location }}</code>. Anyone who can read ConfigMaps there
+      can read it: write no secrets. Charts come from repositories or <code>oci://</code>
+      registries and values are inline (no local charts, values files, env or file entries).
+    </p>
+    <p :if="!doc.exists" class="alert warn">
+      There is no stack yet: this is a starting point. Saving creates it.
+    </p>
+    <label class="stack-label"
+      >Stack file (YAML)
+      <textarea
+        class="stack-text"
+        name="stack"
+        spellcheck="false"
+        autocomplete="off"
+        :value="text"
+        @input="text = $event.target.value"
+      ></textarea>
+    </label>
+    <div class="row">
+      <button type="submit" :disabled="saving || (!dirty && doc.exists)">
+        {{ saving ? "Saving..." : doc.exists ? "Save" : "Create" }}
+      </button>
+      <button type="button" class="secondary" :disabled="saving || !dirty" @click="text = doc.text">
+        Discard changes
+      </button>
+    </div>
+  </form>
+</section>
+
+<style>
+  .stack-text {
+    display: block;
+    width: 100%;
+    min-height: 28rem;
+    margin: var(--space-2) 0 var(--space-3);
+    padding: var(--space-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    white-space: pre;
+    overflow: auto;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line-strong);
+    tab-size: 2;
+    resize: vertical;
+  }
+  .stack-label {
+    display: block;
+  }
+  .stack-problems {
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-4);
+    color: var(--bad);
+    font-size: var(--text-sm);
+  }
+</style>

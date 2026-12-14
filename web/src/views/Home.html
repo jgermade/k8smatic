@@ -1,0 +1,102 @@
+<script :setup lang="ts">
+  import type { ClusterReport } from "../lib/api";
+  const { shapeFor } = await import("../lib/icons");
+  const { api, errorMessage } = await import("../lib/api");
+
+  let report: ClusterReport | null = null;
+  let error = "";
+  let loading = false;
+
+  const load = async () => {
+    loading = true;
+    try {
+      report = await api<ClusterReport>("GET", "cluster/status");
+      error = "";
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      loading = false;
+    }
+  };
+
+  $: nodes = report?.nodes ?? [];
+  $: releases = report?.releases ?? [];
+  $: attention =
+    nodes.filter((n) => !n.ready || n.problems?.length).length +
+    releases.filter((r) => r.health !== "healthy").length;
+
+  await $mounted();
+  await load();
+</script>
+
+<section class="card">
+  <header class="view-head">
+    <div>
+      <h1>Cluster status</h1>
+      <p :if="report && attention" class="state">
+        <strong
+          >{{ attention }} {{ attention === 1 ? "thing needs" : "things need" }} attention</strong
+        >, listed in red below.
+      </p>
+      <p :elseif="report" class="state">
+        <strong>All healthy:</strong> {{ nodes.length }} {{ nodes.length === 1 ? "node" : "nodes"
+        }}, {{ releases.length }} {{ releases.length === 1 ? "release" : "releases" }}.
+      </p>
+      <p :else class="state">Reading the cluster...</p>
+    </div>
+    <div class="actions">
+      <button class="secondary" :disabled="loading" @click="load">
+        {{ loading ? "Refreshing..." : "Refresh" }}
+      </button>
+    </div>
+  </header>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+  <p :elseif="report" class="meta">
+    <span class="id">{{ report.server }}</span
+    ><svg class="sep" viewBox="0 0 4 4" aria-hidden="true"><circle cx="2" cy="2" r="2" /></svg
+    >Kubernetes {{ report.version }}
+  </p>
+
+  <h2>Nodes</h2>
+  <ul class="list">
+    <li :each="n in nodes" :key="n.name">
+      <span class="badge" :class="n.ready && !n.problems ? 'healthy' : 'unhealthy'"
+        ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            :d="shapeFor(n.ready && !n.problems ? 'healthy' : 'unhealthy')"
+          /></svg
+        >{{ n.ready ? "ready" : "not ready" }}</span
+      >
+      <strong class="id">{{ n.name }}</strong>
+      <span class="muted"
+        >{{ (n.roles ?? []).join(", ") }}<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
+          <circle cx="2" cy="2" r="2" /></svg
+        >{{ n.version }}</span
+      >
+      <ul :if="n.problems" class="problems">
+        <li :each="p in n.problems">{{ p }}</li>
+      </ul>
+    </li>
+  </ul>
+  <p :if="report && !nodes.length" class="muted">No nodes.</p>
+
+  <h2>Releases</h2>
+  <ul class="list">
+    <li :each="r in releases" :key="r.id">
+      <span class="badge" :class="r.health"
+        ><svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path fill-rule="evenodd" :d="shapeFor(r.health)" /></svg
+        >{{ r.health }}</span
+      >
+      <strong class="id">{{ r.id }}</strong>
+      <span class="muted id">{{ r.chart }} {{ r.version }}</span>
+      <ul :if="r.problems" class="problems">
+        <li :each="p in r.problems">{{ p }}</li>
+      </ul>
+    </li>
+  </ul>
+  <p :if="report && !releases.length" class="muted">
+    No Helm releases yet. Install some with <code>k8smatic apply</code>.
+  </p>
+</section>

@@ -1,0 +1,73 @@
+<script :setup="{ user }" lang="ts">
+  import type { Passkey } from "../lib/api";
+  const { api, errorMessage } = await import("../lib/api");
+  const { passkeysSupported } = await import("../lib/webauthn");
+  const { registerPasskey, defaultPasskeyName } = await import("../lib/session");
+
+  const canPasskey = passkeysSupported();
+  let name = defaultPasskeyName(navigator.userAgent);
+  let error = "";
+  let busy = false;
+
+  const run = async (fn: () => Promise<void>) => {
+    error = "";
+    busy = true;
+    try {
+      await fn();
+      $emit("changed");
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const add = () => run(() => registerPasskey(name.trim()));
+  const remove = (p: Passkey) => {
+    if (!confirm(`Remove the passkey "${p.name}"?`)) return;
+    return run(() => api("DELETE", `users/${user.id}/passkeys/${p.id}`));
+  };
+  const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "never");
+</script>
+
+<section class="card">
+  <header class="view-head">
+    <div><h1>Your account</h1></div>
+  </header>
+  <p>
+    {{ user.email }}<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
+      <circle cx="2" cy="2" r="2" /></svg
+    >{{ user.role }}
+  </p>
+
+  <h2>Passkeys</h2>
+  <ul class="list">
+    <li :each="p in user.passkeys" :key="p.id">
+      <strong>{{ p.name }}</strong>
+      <span class="muted"
+        >added {{ when(p.createdAt) }}<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
+          <circle cx="2" cy="2" r="2" /></svg
+        >last used {{ when(p.lastUsed) }}</span
+      >
+      <button class="link danger" :disabled="busy" @click="remove(p)">Remove</button>
+    </li>
+  </ul>
+  <p :if="!user.passkeys.length" class="muted">No passkeys yet: you sign in with email codes.</p>
+
+  <form :if="canPasskey" class="row" @submit.prevent="add">
+    <input
+      name="passkey-name"
+      class="grow"
+      maxlength="64"
+      aria-label="Passkey name"
+      :value="name"
+      @input="name = $event.target.value"
+    />
+    <button :disabled="busy">Add a passkey</button>
+  </form>
+  <p :else class="muted">
+    This browser cannot use passkeys here (they need a secure context such as localhost or HTTPS).
+  </p>
+
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+</section>

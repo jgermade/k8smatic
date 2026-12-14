@@ -1,0 +1,97 @@
+<script :setup lang="ts">
+  const { LOGO_GEAR, LOGO_HELM } = await import("./lib/logo");
+  import type { AppState, User } from "./lib/api";
+  const { api, errorMessage } = await import("./lib/api");
+  const [Setup, Login, GraphView, Home, Users, Account, StackView, Settings] = await $importAll([
+    "./views/Setup.html",
+    "./views/Login.html",
+    "./views/Graph.html",
+    "./views/Home.html",
+    "./views/Users.html",
+    "./views/Account.html",
+    "./views/Stack.html",
+    "./views/Settings.html",
+  ]);
+
+  let setupRequired = false;
+  let setupSmtp: AppState["setupSmtp"] = undefined;
+  let user: User | null = null;
+  let view = "graph";
+  let loadError = "";
+  let ready = false;
+
+  const load = async () => {
+    try {
+      const st = await api<AppState>("GET", "state");
+      setupRequired = st.setupRequired;
+      setupSmtp = st.setupSmtp;
+      user = st.user;
+      loadError = "";
+    } catch (err) {
+      loadError = errorMessage(err);
+    }
+    ready = true;
+  };
+
+  const signedIn = (u: User) => {
+    user = u;
+    setupRequired = false;
+    view = "graph";
+    void load(); // a passkey may have been added since u was read
+  };
+
+  const signOut = async () => {
+    await api("POST", "logout").catch(() => {});
+    user = null;
+  };
+
+  await load();
+</script>
+
+<header class="top">
+  <span class="brand"
+    ><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <path class="logo-gear" fill-rule="evenodd" :d="LOGO_GEAR" />
+      <path class="logo-helm" fill-rule="evenodd" :d="LOGO_HELM" /></svg
+    >k8smatic</span
+  >
+  <nav :if="user">
+    <button class="tab" :class.active="view === 'graph'" @click="view = 'graph'">Graph</button>
+    <button class="tab" :class.active="view === 'stack'" @click="view = 'stack'">Stack</button>
+    <button class="tab" :class.active="view === 'home'" @click="view = 'home'">Status</button>
+    <button class="tab" :class.active="view === 'users'" @click="view = 'users'">Users</button>
+    <button
+      :if="user.role === 'owner'"
+      class="tab"
+      :class.active="view === 'settings'"
+      @click="view = 'settings'"
+    >
+      Settings
+    </button>
+    <button class="tab" :class.active="view === 'account'" @click="view = 'account'">
+      Account
+    </button>
+  </nav>
+  <span :if="user" class="who">
+    <span class="muted">{{ user.email }} ({{ user.role }})</span>
+    <button class="link" @click="signOut">Sign out</button>
+  </span>
+</header>
+
+<div class="content" :class.wide="user && view === 'graph'">
+  <p :if="loadError" class="error card narrow" role="alert">
+    Cannot reach k8smatic: {{ loadError }}
+  </p>
+  <Setup
+    :elseif="ready && setupRequired && !user"
+    :suggested="setupSmtp"
+    @signed-in="signedIn($event.detail)"
+  />
+  <Login :elseif="ready && !user" @signed-in="signedIn($event.detail)" />
+  <GraphView :elseif="user && view === 'graph'" @ended="load" />
+  <StackView :elseif="user && view === 'stack'" />
+  <Home :elseif="user && view === 'home'" />
+  <Users :elseif="user && view === 'users'" :user />
+  <Account :elseif="user && view === 'account'" :user @changed="load" />
+  <Settings :elseif="user && user.role === 'owner' && view === 'settings'" />
+</div>

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jgermade/k8smatic/stack.schema.json",
+  "title": "k8smatic stack file",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata"],
+  "properties": {
+    "apiVersion": { "const": "k8smatic/v1" },
+    "kind": { "const": "Stack" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/dnsLabel", "description": "Stack and cluster name." }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "description": "Settings for `k8smatic init -f`.",
+      "additionalProperties": false,
+      "required": ["host"],
+      "properties": {
+        "host": { "type": "string", "description": "SSH target: [user@]host[:port]." },
+        "k3sVersion": { "type": "string", "description": "A k3s version pinned in k8smatic." },
+        "upstreamDNS": { "type": "array", "items": { "type": "string" } },
+        "tlsSANs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url"],
+        "properties": {
+          "name": { "$ref": "#/$defs/dnsLabel" },
+          "url": { "type": "string", "pattern": "^https?://" }
+        }
+      }
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "namespace", "chart", "version"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 53 },
+          "namespace": { "$ref": "#/$defs/dnsLabel" },
+          "chart": {
+            "type": "string",
+            "description": "<repository>/<chart>, oci://... or a local path (./...)."
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^v?\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+            "description": "Exact chart version; ranges are not allowed."
+          },
+          "values": { "type": "object" },
+          "valuesFiles": { "type": "array", "items": { "type": "string" } },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "type": "string", "description": "Dotted path; escape dots in keys as \\\\." },
+                "value": {},
+                "env": { "type": "string", "description": "Read the value from this environment variable." },
+                "file": { "type": "string", "description": "Read the value from this file." }
+              },
+              "oneOf": [
+                { "required": ["value"] },
+                { "required": ["env"] },
+                { "required": ["file"] }
+              ]
+            }
+          },
+          "needs": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+            "description": "Releases (namespace/name) installed before this one."
+          },
+          "createNamespace": { "type": "boolean", "default": true },
+          "wait": { "type": "boolean", "default": true },
+          "timeout": { "type": "string", "default": "5m" },
+          "adopt": { "type": "boolean", "default": false }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "dnsLabel": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" }
+  }
+}

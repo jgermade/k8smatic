@@ -1,0 +1,348 @@
+<script :setup="{ graph, live, changes }" lang="ts">
+  // Draws a resource graph: ELK layout, namespace and release groups that
+  // collapse, pan with drag, zoom with the wheel or the buttons, and a
+  // read-only details panel for the selected node. With `changes` (the
+  // visual diff, by node ID) nodes carry their change tags and the panel
+  // shows each object's diff.
+  import type { Graph, Layout, ViewGroup, ViewNode } from "../lib/graph";
+  const { ACTION_LABEL } = await import("../lib/diff");
+  const { fold, group, countLabel, clip, NODE_W, NODE_H, GROUP_HEADER, namespaceGroup } =
+    await import("../lib/graph");
+  const { layout } = await import("../lib/layout");
+  const { ICON, shapeFor, changeIcon } = await import("../lib/icons");
+  const [NodeDetails] = await $importAll(["./NodeDetails.html"]);
+
+  // kube-system is the cluster's plumbing: start it folded.
+  let collapsed = new Set<string>([namespaceGroup("kube-system")]);
+  let placed: Layout | null = null;
+  let selected = "";
+  let tx = 0;
+  let ty = 0;
+  let k = 1;
+  let fitted = false;
+  let layoutError = "";
+
+  const round = (n: number, by = 10) => Math.round(n * by) / by;
+
+  $: view = graph ? group(fold(graph as Graph), collapsed) : null;
+  $: selection = placed?.nodes.find((n) => n.item.id === selected)?.item ?? null;
+  $: transform = `translate(${round(tx)} ${round(ty)}) scale(${round(k, 1000)})`;
+
+  // Lay out again on every change; a stale result is dropped. The counter
+  // lives in a closure, not in the store: the effect must not write what it
+  // reads.
+  const relayout = (() => {
+    let run = 0;
+    return async (v: typeof view) => {
+      if (!v) return;
+      const mine = ++run;
+      await doLayout(v, () => mine === run);
+    };
+  })();
+  const doLayout = async (v: NonNullable<typeof view>, current: () => boolean) => {
+    try {
+      const out = await layout(v);
+      if (!current()) return;
+      placed = out;
+      layoutError = "";
+      if (!fitted) {
+        fitted = true;
+        await $tick();
+        fit();
+      }
+    } catch (err) {
+      layoutError = err instanceof Error ? err.message : String(err);
+    }
+  };
+  $: void relayout(view);
+
+  const svg = () => $self("svg.graph") as SVGSVGElement | null;
+
+  const fit = () => {
+    const el = svg();
+    if (!el || !placed || !placed.width) return;
+    const { width, height } = el.getBoundingClientRect();
+    const pad = 24;
+    k = Math.min((width - 2 * pad) / placed.width, (height - 2 * pad) / placed.height, 1.25);
+    k = Math.max(k, 0.2);
+    tx = (width - placed.width * k) / 2;
+    ty = Math.max(pad, (height - placed.height * k) / 2);
+  };
+
+  const zoomAt = (factor: number, cx: number, cy: number) => {
+    const next = Math.min(3, Math.max(0.15, k * factor));
+    tx = cx - ((cx - tx) * next) / k;
+    ty = cy - ((cy - ty) * next) / k;
+    k = next;
+  };
+  const zoomBy = (factor: number) => {
+    const el = svg();
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    zoomAt(factor, width / 2, height / 2);
+  };
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - box.left, e.clientY - box.top);
+  };
+
+  let drag: { id: number; x: number; y: number } | null = null;
+  const onDown = (e: PointerEvent) => {
+    if ((e.target as Element).closest(".g-node, .g-head")) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    tx += e.clientX - drag.x;
+    ty += e.clientY - drag.y;
+    drag = { ...drag, x: e.clientX, y: e.clientY };
+  };
+  const onUp = () => {
+    drag = null;
+  };
+
+  const toggle = (id: string) => {
+    const next = new Set(collapsed);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    collapsed = next;
+  };
+  const select = (n: ViewNode) => {
+    selected = selected === n.id ? "" : n.id;
+  };
+  const onKey = (e: KeyboardEvent, act: () => void) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      act();
+    }
+  };
+
+  const kindLabel = (n: ViewNode) => n.kind;
+  const nodeName = (n: ViewNode) => clip(n.name, tagText(n) ? 13 : 22);
+
+  // Change tags: a glyph and a word, sized to the word (9px mono is about
+  // 6px a character).
+  const tagText = (n: ViewNode | ViewGroup): string =>
+    "change" in n && n.change ? ACTION_LABEL[n.change] : n.changes ? `${n.changes} changed` : "";
+  const tagAction = (n: ViewNode | ViewGroup) => ("change" in n && n.change) || "update";
+  const tagWidth = (n: ViewNode | ViewGroup) => 22 + tagText(n).length * 6;
+  const nodeClass = (n: ViewNode) => [
+    n.health,
+    n.group ? "collapsed" : "",
+    n.id === selected ? "selected" : "",
+    n.change ? `chg-${n.change}` : "",
+  ];
+  const groupTitle = (label: string, kind: string) => `${kind} ${label}`;
+</script>
+
+<div class="rg">
+  <div class="rg-tools row">
+    <button class="secondary icon-button" aria-label="Zoom in" @click="zoomBy(1.25)">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.plus" /></svg>
+    </button>
+    <button class="secondary icon-button" aria-label="Zoom out" @click="zoomBy(0.8)">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.minus" /></svg>
+    </button>
+    <button class="secondary" @click="fit">Fit</button>
+    <span :if="placed" class="muted rg-count"
+      >{{ placed.nodes.length }} nodes<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
+        <circle cx="2" cy="2" r="2" /></svg
+      >{{ placed.edges.length }} edges</span
+    >
+    <span class="grow"></span>
+    <span class="rg-legend muted">
+      <svg viewBox="0 0 28 8" aria-hidden="true"><path class="g-edge owns" d="M0 4 L28 4" /></svg
+      >owns
+      <svg viewBox="0 0 28 8" aria-hidden="true"><path class="g-edge routes" d="M0 4 L28 4" /></svg
+      >routes
+      <svg viewBox="0 0 28 8" aria-hidden="true"><path class="g-edge mounts" d="M0 4 L28 4" /></svg
+      >mounts
+      <span :if="changes" class="rg-legend">
+        <span :each="a in ['create', 'update', 'delete']" :key="a" class="badge" :class="`chg-${a}`"
+          ><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="changeIcon(a)" /></svg
+          >{{ ACTION_LABEL[a] }}</span
+        >
+      </span>
+    </span>
+  </div>
+
+  <p :if="layoutError" class="alert error" role="alert">Layout failed: {{ layoutError }}</p>
+
+  <div class="rg-body">
+    <svg
+      class="graph rg-canvas"
+      :class.dragging="drag"
+      role="img"
+      aria-label="Resource graph"
+      @wheel="onWheel"
+      @pointerdown="onDown"
+      @pointermove="onMove"
+      @pointerup="onUp"
+      @pointercancel="onUp"
+    >
+      <defs>
+        <marker
+          id="g-arrow"
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path class="g-arrow" d="M0 0 L8 4 L0 8 Z" />
+        </marker>
+      </defs>
+      <g :if="placed" :transform="transform">
+        <g
+          :each="g in placed.groups"
+          :key="g.item.id"
+          class="g-group"
+          :class="[g.item.kind, g.item.changes ? 'changed' : '']"
+          :data-group="g.item.id"
+        >
+          <rect :x="g.x" :y="g.y" :width="g.w" :height="g.h" rx="2" />
+          <g
+            class="g-head"
+            role="button"
+            tabindex="0"
+            :aria-label="`Collapse ${groupTitle(g.item.label, g.item.kind)}`"
+            @click="toggle(g.item.id)"
+            @keydown="onKey($event, () => toggle(g.item.id))"
+          >
+            <rect class="hit" :x="g.x" :y="g.y" :width="g.w" :height="GROUP_HEADER" />
+            <svg class="icon" :x="g.x + 8" :y="g.y + 6" width="14" height="14" viewBox="0 0 16 16">
+              <path :d="ICON.minus" />
+            </svg>
+            <text :x="g.x + 28" :y="g.y + 17">{{ groupTitle(g.item.label, g.item.kind) }}</text>
+            <g
+              :if="g.item.changes"
+              class="g-tag"
+              :transform="`translate(${g.x + g.w - 28 - tagWidth(g.item)},${g.y + 6})`"
+            >
+              <rect :width="tagWidth(g.item)" height="14" rx="1" />
+              <svg class="icon" x="3" y="2" width="10" height="10" viewBox="0 0 16 16">
+                <path :d="changeIcon('update')" />
+              </svg>
+              <text x="16" y="10.5">{{ tagText(g.item) }}</text>
+            </g>
+            <svg
+              class="shape"
+              :class="g.item.health"
+              :x="g.x + g.w - 20"
+              :y="g.y + 8"
+              width="10"
+              height="10"
+              viewBox="0 0 16 16"
+            >
+              <path fill-rule="evenodd" :d="shapeFor(g.item.health)" />
+            </svg>
+          </g>
+        </g>
+        <path
+          :each="e in placed.edges"
+          :key="e.edge.from + '>' + e.edge.to + '>' + e.edge.kind"
+          class="g-edge"
+          :class="[e.edge.kind, e.edge.planned ? 'planned' : '']"
+          :d="e.d"
+          marker-end="url(#g-arrow)"
+        />
+        <g
+          :each="n in placed.nodes"
+          :key="n.item.id"
+          class="g-node"
+          :class="nodeClass(n.item)"
+          :data-id="n.item.id"
+          :transform="`translate(${n.x},${n.y})`"
+          role="button"
+          tabindex="0"
+          :aria-label="`${n.item.kind} ${n.item.name}, ${n.item.health}${tagText(n.item) ? ', ' + tagText(n.item) : ''}`"
+          @click="select(n.item)"
+          @dblclick="n.item.group && toggle(n.item.id)"
+          @keydown="onKey($event, () => select(n.item))"
+        >
+          <rect class="box" :width="NODE_W" :height="NODE_H" rx="2" />
+          <rect class="stripe" width="4" :height="NODE_H" />
+          <text class="kind" x="14" y="16">{{ kindLabel(n.item) }}</text>
+          <text class="count" :x="NODE_W - 26" y="16" text-anchor="end">
+            {{ countLabel(n.item) }}
+          </text>
+          <svg class="shape" :x="NODE_W - 20" y="7" width="11" height="11" viewBox="0 0 16 16">
+            <path fill-rule="evenodd" :d="shapeFor(n.item.health)" />
+          </svg>
+          <text class="name" x="14" y="33">{{ nodeName(n.item) }}</text>
+          <g
+            :if="tagText(n.item)"
+            class="g-tag"
+            :class="tagAction(n.item)"
+            :transform="`translate(${NODE_W - 8 - tagWidth(n.item)},23)`"
+          >
+            <rect :width="tagWidth(n.item)" height="14" rx="1" />
+            <svg class="icon" x="3" y="2" width="10" height="10" viewBox="0 0 16 16">
+              <path :d="changeIcon(tagAction(n.item))" />
+            </svg>
+            <text x="16" y="10.5">{{ tagText(n.item) }}</text>
+          </g>
+        </g>
+      </g>
+    </svg>
+
+    <NodeDetails
+      :if="selection"
+      :node="selection"
+      :live="live"
+      :changes="changes"
+      @changed="$emit('changed')"
+      @close="selected = ''"
+      @expand="toggle($event.detail)"
+    />
+  </div>
+</div>
+
+<style>
+  .rg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .rg-tools {
+    align-items: center;
+  }
+  .rg-count,
+  .rg-legend {
+    font-size: var(--text-xs);
+  }
+  .rg-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .rg-legend svg {
+    width: 28px;
+    height: 8px;
+  }
+  .rg-body {
+    position: relative;
+  }
+  .rg-canvas {
+    display: block;
+    width: 100%;
+    height: min(72vh, 760px);
+    min-height: 420px;
+    /* The drawing board: dotted, set into the sheet, so nodes stand on it */
+    background:
+      radial-gradient(circle, var(--board-dot) 1px, transparent 1.2px) 0 0 / var(--grid-step)
+        var(--grid-step),
+      var(--board);
+    border: 1px solid var(--line-strong);
+    box-shadow: inset 0 1px 4px color-mix(in srgb, var(--sh) 70%, transparent);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .rg-canvas.dragging {
+    cursor: grabbing;
+  }
+</style>

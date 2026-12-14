@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>k8smatic: from an empty server to a cluster you can see</title>
+    <meta
+      name="description"
+      content="One binary installs k3s, applies your Helm releases from one stack file, and gives you a web UI that draws the whole cluster live."
+    />
+    <meta property="og:title" content="k8smatic" />
+    <meta
+      property="og:description"
+      content="From an empty server to a Kubernetes cluster you can see. One binary, one stack file, a live resource graph."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <style>
+      /*
+       * The page is a drawing sheet, in the web UI's own "technical drawing"
+       * tokens (web/src/styles/tokens.css): paper and ink, one indigo signal,
+       * health colors only for state. System faces only, like the UI.
+       */
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#e0dbd0, #0a0b0d);
+        --sheet: light-dark(#fefdfa, #1c1d22);
+        --sunken: light-dark(#f2eee6, #0e0f12);
+        --line: light-dark(#d8d1c3, #383940);
+        --line-strong: light-dark(#a69c88, #4c4d55);
+        --grid: light-dark(#e4ded2, #1e1f24);
+        --fg: light-dark(#16171b, #ebe7de);
+        --muted: light-dark(#5b574e, #a09b8f);
+        --accent: light-dark(#3b36d1, #a29eff);
+        --accent-soft: light-dark(#e5e3f7, #23214a);
+        --ok: light-dark(#17663a, #5cc98b);
+        --ok-soft: light-dark(#e0ecdf, #132a1c);
+        --warn: light-dark(#7a4c00, #e6ae4f);
+        --bad: light-dark(#a62a17, #f07a66);
+        --change: light-dark(#0b5f77, #5cc3dc);
+        --unknown: light-dark(#625e55, #a29d92);
+        --chrome: light-dark(#16171b, #08090a);
+        --chrome-fg: light-dark(#efebe3, #ebe7de);
+        --mark-gear: light-dark(#6b675e, #a6a093);
+        --mark-helm: light-dark(#5f5aec, #b8b5ff);
+
+        --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+        /* Depth: sheets of paper on a desk, lit from above. Layered shadows
+           in the ink's own hue (never plain black); in dark, raised surfaces
+           also get lighter, since shadows barely show there. */
+        --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.6));
+        --raise-1:
+          0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+          0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
+          0 3px 4px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+        --raise-2:
+          0 0.5px 0.6px color-mix(in srgb, var(--sh) 60%, transparent),
+          0 2.5px 3px -0.4px color-mix(in srgb, var(--sh) 60%, transparent),
+          0 5px 7px -0.8px color-mix(in srgb, var(--sh) 60%, transparent),
+          0 11px 14px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+        --raise-3:
+          0 0.5px 0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+          0 4px 5px -0.3px color-mix(in srgb, var(--sh) 55%, transparent),
+          0 9px 11px -0.6px color-mix(in srgb, var(--sh) 55%, transparent),
+          0 18px 22px -0.9px color-mix(in srgb, var(--sh) 55%, transparent),
+          0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+        /* The top edge catching the light */
+        --edge-light: inset 0 1px 0 light-dark(#ffffffb3, #ffffff14);
+        --raised: light-dark(#fffdf8, #1d1e22);
+        --raised-2: light-dark(#ffffff, #232429);
+
+        --step: 16px;
+        --gutter: clamp(20px, 5vw, 64px);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        background:
+          radial-gradient(120% 70% at 50% 0%, light-dark(#f7f4ee, #17181c) 0%, transparent 70%) no-repeat,
+          var(--bg);
+        color: var(--fg);
+        font: 17px/1.55 var(--sans);
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        padding: clamp(14px, 3vw, 44px) clamp(14px, 3vw, 44px) clamp(28px, 5vw, 72px);
+      }
+      /* Links rest on a faint hairline; on hover a line draws left to right. */
+      a {
+        color: var(--accent);
+        text-decoration: none;
+        background:
+          linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat,
+          linear-gradient(color-mix(in srgb, currentColor 30%, transparent), transparent) 0 100% / 100% 1px
+            no-repeat;
+        transition: background-size 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      a:hover {
+        background-size:
+          100% 1px,
+          100% 1px;
+        transition-duration: 150ms;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      code,
+      pre,
+      kbd {
+        font-family: var(--mono);
+        font-size: 0.88em;
+      }
+      p {
+        margin: 0 0 1em;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--mono);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      /* The sheet: a double frame with zone references in the margin, as on
+         a real drawing, so the figures below can be referred to by zone. */
+      .sheet {
+        position: relative;
+        max-width: 1240px;
+        margin: 0 auto;
+        background: var(--sheet);
+        border: 1px solid var(--line-strong);
+        margin-block: 8px;
+        /* The sheet lies on the desk; the outer frame is the sheet below it. */
+        box-shadow:
+          0 0 0 6px var(--sheet),
+          0 0 0 7px var(--line-strong),
+          var(--raise-3);
+      }
+      .zones {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        font: 11px/1 var(--mono);
+        color: var(--muted);
+      }
+      .zones span {
+        position: absolute;
+        background: var(--bg);
+        padding: 1px 4px;
+      }
+      .zones .top {
+        top: -13px;
+      }
+      .zones .side {
+        left: -14px;
+        padding: 3px 1px;
+      }
+
+      .wrap {
+        padding-inline: var(--gutter);
+      }
+
+      /* Header */
+      .top-bar {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        padding-block: 22px;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        background: none;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--fg);
+        text-decoration: none;
+        font: 600 18px/1 var(--mono);
+        letter-spacing: -0.01em;
+      }
+      .brand svg {
+        width: 30px;
+        height: 30px;
+      }
+      .mark-gear {
+        fill: var(--mark-gear);
+      }
+      .mark-helm {
+        fill: var(--mark-helm);
+      }
+      .top-bar nav {
+        margin-left: auto;
+        display: flex;
+        gap: 22px;
+        font-family: var(--mono);
+        font-size: 14px;
+      }
+      /* Nav words rest bare, darken and draw a line under the word. */
+      .top-bar nav a {
+        color: var(--fg);
+        background-size:
+          0 1px,
+          0 0;
+      }
+      .top-bar nav a:hover {
+        color: var(--fg);
+        background-size:
+          100% 1px,
+          0 0;
+      }
+
+      /* Hero */
+      .hero {
+        position: relative;
+        isolation: isolate;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+        gap: clamp(28px, 4vw, 64px);
+        align-items: center;
+        padding-block: clamp(48px, 8vw, 104px) clamp(40px, 6vw, 80px);
+        /* Lit from the top left in the signal, warmed from the right. */
+        background:
+          radial-gradient(70% 90% at 8% 0%, color-mix(in srgb, var(--accent-soft) 85%, transparent), transparent 70%),
+          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #241d14), transparent 70%);
+      }
+      /* The drafting grid, only behind the hero, fading out below it */
+      .hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background:
+          linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / var(--step) var(--step),
+          linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / var(--step) var(--step);
+        mask-image: linear-gradient(#000 55%, transparent);
+      }
+      .hero h1 {
+        font-size: clamp(36px, 4.5vw, 60px);
+        line-height: 1.02;
+        letter-spacing: -0.045em;
+        text-wrap: balance;
+      }
+      .lede {
+        margin-top: 26px;
+        max-width: 34em;
+        font-size: 19px;
+        color: var(--muted);
+      }
+      .lede strong {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      .run {
+        margin-top: 34px;
+        max-width: 560px;
+      }
+      .run-label {
+        display: block;
+        font: 13px/1.3 var(--mono);
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+      .cmd {
+        display: flex;
+        align-items: stretch;
+        background: linear-gradient(180deg, light-dark(#24252b, #15161a), var(--chrome));
+        color: var(--chrome-fg);
+        border: 1px solid var(--chrome);
+        border-radius: 6px;
+        overflow: hidden;
+        box-shadow: var(--edge-light), var(--raise-2);
+      }
+      .cmd pre {
+        margin: 0;
+        flex: 1;
+        padding: 15px 16px;
+        overflow-x: auto;
+        font-size: 14px;
+        line-height: 1.4;
+        scrollbar-width: thin;
+      }
+      .cmd pre .prompt {
+        color: #8e897e;
+        user-select: none;
+      }
+      .cmd button {
+        flex: none;
+        font: 600 13px/1 var(--mono);
+        color: var(--chrome);
+        background: linear-gradient(180deg, #fbf9f4, #e4dfd4);
+        border: 0;
+        border-left: 1px solid #000;
+        box-shadow: inset 0 1px 0 #fff;
+        padding: 0 18px;
+        cursor: pointer;
+        min-width: 112px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .cmd button svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+      }
+      /* The glyph swaps to a check in place, holds, then returns. */
+      .cmd button .done,
+      .cmd button.copied .idle {
+        display: none;
+      }
+      .cmd button.copied .done {
+        display: block;
+      }
+      .cmd button:hover {
+        background: #fff;
+      }
+      .cmd button:active {
+        scale: 0.985;
+        background: #e4dfd4;
+        box-shadow: inset 0 2px 3px hsl(32deg 22% 28% / 0.35);
+      }
+      .cmd button:focus-visible {
+        outline-offset: -4px;
+        outline-color: var(--accent);
+      }
+      .run-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 22px;
+        margin-top: 14px;
+        font-size: 15px;
+      }
+
+      /* Figure A: the stack file plotted into the graph */
+      .plot {
+        margin: 0;
+      }
+      .plot svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .plot figcaption,
+      .shot figcaption {
+        margin-top: 14px;
+        font: 13px/1.4 var(--mono);
+        color: var(--muted);
+      }
+      .plot figcaption b,
+      .shot figcaption b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      .p-frame {
+        fill: var(--sheet);
+        stroke: var(--line-strong);
+      }
+      .p-file {
+        fill: var(--raised);
+        stroke: var(--line-strong);
+        filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--sh) 80%, transparent))
+          drop-shadow(0 8px 12px color-mix(in srgb, var(--sh) 70%, transparent));
+      }
+      .p-ns-bg {
+        fill: light-dark(#f1ede4, #131417);
+      }
+      .p-code {
+        font: 12.5px var(--mono);
+        fill: var(--fg);
+      }
+      .p-code .k {
+        fill: var(--muted);
+      }
+      .p-code .v {
+        fill: var(--accent);
+      }
+      .p-label {
+        font: 11px var(--mono);
+        fill: var(--muted);
+      }
+      .p-name {
+        font: 600 13px var(--mono);
+        fill: var(--fg);
+      }
+      .p-ns {
+        fill: none;
+        stroke: var(--line-strong);
+        stroke-dasharray: 4 3;
+      }
+      .p-node {
+        fill: var(--raised-2);
+        stroke: var(--fg);
+        stroke-width: 1.2;
+      }
+      .p-lift {
+        filter: drop-shadow(0 1px 0.5px color-mix(in srgb, var(--sh) 90%, transparent))
+          drop-shadow(0 4px 5px color-mix(in srgb, var(--sh) 70%, transparent));
+      }
+      .p-bar {
+        fill: var(--ok);
+      }
+      .p-dot {
+        fill: var(--ok);
+      }
+      .p-edge {
+        fill: none;
+        stroke: var(--muted);
+        stroke-width: 1.2;
+      }
+      .p-edge.routes {
+        stroke-dasharray: 5 3;
+      }
+      .p-arrow {
+        fill: var(--muted);
+      }
+      .p-dim {
+        stroke: var(--accent);
+        stroke-width: 1.2;
+        fill: none;
+      }
+      .p-dim-head {
+        fill: var(--accent);
+      }
+      .p-dim-text {
+        font: 600 12px var(--mono);
+        fill: var(--accent);
+      }
+
+      /* The one orchestrated moment: on load the graph is plotted, edges first
+         drawn as lines, nodes outlined, then each comes up healthy. */
+      @media (prefers-reduced-motion: no-preference) {
+        .draw {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+          animation: draw 0.7s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+          animation-delay: var(--d, 0s);
+        }
+        .p-edge.routes.draw {
+          stroke-dasharray: none;
+        }
+        .appear {
+          opacity: 0;
+          animation: appear 0.35s ease-out forwards;
+          animation-delay: var(--d, 0s);
+        }
+        .p-dot,
+        .p-bar {
+          fill: var(--unknown);
+          animation: healthy 0.3s ease-out forwards;
+          animation-delay: calc(var(--d, 0s) + 0.9s);
+        }
+        .p-dim-run {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+          animation: draw 0.6s ease-in-out 0.2s forwards;
+        }
+      }
+      /* The hero arrives once: the heading rises, then what to do. */
+      @media (prefers-reduced-motion: no-preference) {
+        .hero > div > * {
+          animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        }
+        .hero h1 {
+          animation-duration: 700ms;
+        }
+        .hero .lede {
+          animation-delay: 350ms;
+        }
+        .hero .run {
+          animation-delay: 410ms;
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          translate: 0 12px;
+        }
+      }
+      @keyframes draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes appear {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes healthy {
+        to {
+          fill: var(--ok);
+        }
+      }
+
+      /* Sections. Grounds change in whole blocks at the section edge:
+         the sheet, a sunken alternate, and one dark band mid-page. */
+      section {
+        border-top: 1px solid var(--line);
+        padding-block: clamp(56px, 8vw, 96px);
+      }
+      .ground-alt {
+        background:
+          radial-gradient(80% 120% at 100% 100%, color-mix(in srgb, var(--accent-soft) 55%, transparent), transparent 70%),
+          var(--sunken);
+        box-shadow: inset 0 1px 3px color-mix(in srgb, var(--sh) 60%, transparent);
+      }
+      .ground-alt .steps pre {
+        background: var(--raised-2);
+      }
+      /* The dark band: the drawing's tokens resolved in dark, on the
+         deepest shade of the signal, so it reads as its own ground in both
+         schemes, with a light pool behind the figure. */
+      .ground-dark {
+        color-scheme: dark;
+        --muted: #d0d1dc;
+        --line-strong: #8a8ca3;
+        color: var(--fg);
+        border-top-color: #000;
+        background:
+          radial-gradient(70% 55% at 50% 72%, color-mix(in srgb, #b4b6cc 16%, transparent), transparent 75%),
+          radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, #6a6d92 45%, transparent), transparent 60%),
+          #34364a;
+      }
+      .ground-dark .shot-frame {
+        border-color: #9496ad;
+        box-shadow:
+          0 0 0 1px #00000080,
+          0 0 0 6px color-mix(in srgb, #c9cbe0 10%, transparent),
+          0 30px 60px -20px #000000cc;
+      }
+      .ground-dark .shot figcaption {
+        color: var(--muted);
+      }
+      .ground-dark + section {
+        border-top-color: #000;
+      }
+      .section-head {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        gap: clamp(28px, 4vw, 64px);
+        align-items: end;
+        margin-bottom: clamp(32px, 5vw, 56px);
+      }
+      .section-head h2 {
+        font-size: clamp(28px, 3.4vw, 42px);
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+      }
+      .section-head p {
+        margin: 0;
+        color: var(--muted);
+        max-width: 36em;
+      }
+
+      /* Steps: a real sequence, laid along one dimension line */
+      .steps {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border-top: 2px solid var(--fg);
+        counter-reset: step;
+      }
+      .steps li {
+        position: relative;
+        padding: 26px 28px 4px 0;
+        counter-increment: step;
+      }
+      .steps li + li {
+        padding-left: 28px;
+        border-left: 1px solid var(--line);
+      }
+      .steps li::before {
+        content: counter(step);
+        position: absolute;
+        top: -15px;
+        left: 0;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        font: 600 14px/1 var(--mono);
+        background: var(--fg);
+        color: var(--sheet);
+        border-radius: 50%;
+        box-shadow: 0 0 0 4px var(--sheet), var(--raise-1);
+      }
+      .steps li + li::before {
+        left: -14px;
+      }
+      .steps h3 {
+        font-size: 20px;
+        line-height: 1.25;
+        margin-bottom: 10px;
+      }
+      .steps p {
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .steps pre {
+        margin: 16px 0 0;
+        padding: 12px 14px;
+        background: var(--sunken);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        box-shadow: inset 0 1px 3px color-mix(in srgb, var(--sh) 60%, transparent);
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .steps pre .c {
+        color: var(--muted);
+      }
+
+      /* Figure B: the UI, with leader-line callouts */
+      .shot {
+        margin: 0;
+      }
+      .shot-frame {
+        position: relative;
+        border: 1px solid var(--line-strong);
+        background: var(--sheet);
+        border-radius: 6px;
+        box-shadow: var(--edge-light), var(--raise-3);
+      }
+      .shot img {
+        border-radius: 5px;
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .shot {
+        padding-top: 64px;
+      }
+      /* A pin sits on the object it explains; its label hangs --len above
+         (or, with .below, under) it on a leader line. */
+      .pin {
+        position: absolute;
+        width: 0;
+        height: 0;
+      }
+      .pin::before {
+        content: "";
+        position: absolute;
+        left: -3px;
+        top: -3px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--leader);
+      }
+      /* Callouts are paper labels on the drawing in both schemes, so they
+         read on the light and the dark screenshot alike. */
+      /* Pins and leader lines follow the screenshot under them. */
+      .shot-frame {
+        --leader: #16171b;
+      }
+      @media (prefers-color-scheme: dark) {
+        .shot-frame {
+          --leader: #ebe7de;
+        }
+      }
+      .callout {
+        color-scheme: light;
+        position: absolute;
+        left: -22px;
+        bottom: var(--len);
+        width: max-content;
+        max-width: 240px;
+        font: 13px/1.3 var(--mono);
+        color: var(--fg);
+        background: var(--raised-2);
+        border: 1px solid var(--fg);
+        border-radius: 4px;
+        box-shadow: var(--raise-2);
+        padding: 7px 10px;
+      }
+      .callout::after {
+        content: "";
+        position: absolute;
+        left: 21px;
+        top: 100%;
+        width: 1px;
+        height: var(--len);
+        background: var(--leader);
+      }
+      .pin.left .callout {
+        left: auto;
+        right: -22px;
+      }
+      .pin.left .callout::after {
+        left: auto;
+        right: 21px;
+      }
+      .pin.below .callout {
+        bottom: auto;
+        top: var(--len);
+      }
+      .pin.below .callout::after {
+        top: auto;
+        bottom: 100%;
+      }
+      .callout .tag {
+        font-weight: 600;
+      }
+      .callout .tag.add {
+        color: var(--ok);
+      }
+      .callout .tag.change {
+        color: var(--change);
+      }
+      .callout .tag.remove {
+        color: var(--bad);
+      }
+
+      /* General notes: numbered, as on a drawing */
+      .notes {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: note;
+        columns: 2 22em;
+        column-gap: clamp(32px, 5vw, 72px);
+      }
+      .notes li {
+        counter-increment: note;
+        break-inside: avoid;
+        display: grid;
+        grid-template-columns: 2.4em 1fr;
+        padding-block: 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .notes li::before {
+        content: counter(note) ".";
+        font: 600 15px/1.65 var(--mono);
+        color: var(--muted);
+      }
+      .notes b {
+        font-weight: 600;
+      }
+      .notes li > span {
+        color: var(--muted);
+      }
+      .notes li > span b {
+        color: var(--fg);
+      }
+
+      /* Title block: the sheet's footer, with what a title block carries */
+      .title-block {
+        display: grid;
+        grid-template-columns: 1.4fr repeat(3, 1fr);
+        border-top: 2px solid var(--fg);
+        font-size: 15px;
+        background: var(--raised);
+      }
+      .title-block > div {
+        padding: 14px 18px 16px;
+        border-right: 1px solid var(--line-strong);
+        border-bottom: 1px solid var(--line-strong);
+        min-width: 0;
+      }
+      .title-block > div:nth-child(4n) {
+        border-right: 0;
+      }
+      .title-block dt {
+        font: 12px/1.3 var(--mono);
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .title-block dd {
+        margin: 0;
+        font-family: var(--mono);
+      }
+      .title-block .big dd {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .title-block dl {
+        margin: 0;
+      }
+      .title-block .wide {
+        grid-column: span 2;
+      }
+      .tb-wrap {
+        padding-bottom: 0;
+      }
+
+      @media (max-width: 900px) {
+        .hero,
+        .section-head {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .steps {
+          grid-template-columns: minmax(0, 1fr);
+          border-top: 0;
+          border-left: 2px solid var(--fg);
+          margin-left: 14px;
+        }
+        .steps li,
+        .steps li + li {
+          padding: 0 0 28px 30px;
+          border-left: 0;
+        }
+        .steps li::before,
+        .steps li + li::before {
+          left: -15px;
+          top: 0;
+        }
+        .pin {
+          display: none;
+        }
+        .shot {
+          padding-top: 0;
+        }
+        .title-block {
+          grid-template-columns: 1fr 1fr;
+        }
+        .title-block > div:nth-child(4n) {
+          border-right: 1px solid var(--line-strong);
+        }
+        .title-block > div:nth-child(2n) {
+          border-right: 0;
+        }
+        .zones {
+          display: none;
+        }
+      }
+      @media (max-width: 520px) {
+        html {
+          font-size: 16px;
+        }
+        .top-bar nav a.hide-sm {
+          display: none;
+        }
+        .lede {
+          font-size: 17px;
+        }
+        .title-block {
+          grid-template-columns: 1fr;
+        }
+        .title-block > div,
+        .title-block > div:nth-child(2n),
+        .title-block > div:nth-child(4n) {
+          border-right: 0;
+        }
+        .title-block .wide {
+          grid-column: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <div class="zones" aria-hidden="true">
+        <span class="top" style="left: 12.5%">1</span>
+        <span class="top" style="left: 37.5%">2</span>
+        <span class="top" style="left: 62.5%">3</span>
+        <span class="top" style="left: 87.5%">4</span>
+        <span class="side" style="top: 8%">A</span>
+        <span class="side" style="top: 33%">B</span>
+        <span class="side" style="top: 58%">C</span>
+        <span class="side" style="top: 83%">D</span>
+      </div>
+
+      <header class="wrap top-bar">
+        <a class="brand" href="./" aria-label="k8smatic home">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path
+              class="mark-gear"
+              fill-rule="evenodd"
+              d="M25.79 8.82 L26.97 1.92 L37.03 1.92 L38.21 8.82 A24.00 24.00 0 0 1 46.25 12.69 L46.25 12.69 L52.38 9.31 L58.66 17.18 L54.00 22.40 A24.00 24.00 0 0 1 55.98 31.10 L55.98 31.10 L62.45 33.79 L60.21 43.60 L53.22 43.21 A24.00 24.00 0 0 1 47.65 50.19 L47.65 50.19 L49.59 56.92 L40.52 61.29 L36.46 55.58 A24.00 24.00 0 0 1 27.54 55.58 L27.54 55.58 L23.48 61.29 L14.41 56.92 L16.35 50.19 A24.00 24.00 0 0 1 10.78 43.21 L10.78 43.21 L3.79 43.60 L1.55 33.79 L8.02 31.10 A24.00 24.00 0 0 1 10.00 22.40 L10.00 22.40 L5.34 17.18 L11.62 9.31 L17.75 12.69 A24.00 24.00 0 0 1 25.79 8.82 Z M50.00 32.00 A18.00 18.00 0 1 0 14.00 32.00 A18.00 18.00 0 1 0 50.00 32.00 Z"
+            />
+            <path
+              class="mark-helm"
+              fill-rule="evenodd"
+              d="M30.10 26.50 L30.70 13.40 L33.30 13.40 L33.90 26.50 Z M35.12 27.09 L45.73 19.39 L47.35 21.42 L37.48 30.06 Z M37.78 31.37 L50.42 34.87 L49.84 37.41 L36.94 35.08 Z M36.10 36.13 L41.24 48.19 L38.90 49.32 L32.67 37.78 Z M31.33 37.78 L25.10 49.32 L22.76 48.19 L27.90 36.13 Z M27.06 35.08 L14.16 37.41 L13.58 34.87 L26.22 31.37 Z M26.52 30.06 L16.65 21.42 L18.27 19.39 L28.88 27.09 Z M39.00 32.00 A7.00 7.00 0 1 1 25.00 32.00 A7.00 7.00 0 1 1 39.00 32.00 Z M35.00 32.00 A3.00 3.00 0 1 0 29.00 32.00 A3.00 3.00 0 1 0 35.00 32.00 Z"
+            />
+          </svg>
+          k8smatic
+        </a>
+        <nav aria-label="Project">
+          <a class="hide-sm" href="https://github.com/jgermade/k8smatic/blob/main/docs/README.md">Docs</a>
+          <a class="hide-sm" href="https://github.com/jgermade/k8smatic/releases">Releases</a>
+          <a href="https://github.com/jgermade/k8smatic">GitHub</a>
+        </nav>
+      </header>
+
+      <main>
+        <div class="wrap hero">
+          <div>
+            <h1>From an empty server to a cluster you can see.</h1>
+            <p class="lede">
+              <strong>k8smatic is one binary.</strong> It installs k3s, applies your Helm releases from a
+              single stack file, and gives you a web UI that draws every resource in the cluster, live.
+            </p>
+            <div class="run">
+              <label class="run-label" for="setup-cmd">Run it on the server itself</label>
+              <div class="cmd">
+                <pre id="setup-cmd" tabindex="0"><span class="prompt">$ </span><code>curl -fsSL https://jgermade.github.io/k8smatic/setup.sh | sudo sh</code></pre>
+                <button type="button" id="copy" aria-describedby="setup-cmd">
+                  <svg class="idle" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M10.5 3.5v-1h-8v8h1" /></svg>
+                  <svg class="done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <div class="run-links">
+                <a href="setup.sh">Read setup.sh before you run it</a>
+                <a href="https://github.com/jgermade/k8smatic/blob/main/docs/getting-started.md">Getting started guide</a>
+              </div>
+            </div>
+          </div>
+
+          <figure class="plot">
+            <svg viewBox="0 0 660 430" role="img" aria-labelledby="plot-title">
+              <title id="plot-title">
+                A stack file with the traefik and cert-manager releases, and the graph k8smatic draws once
+                they are applied: each release's namespace, its Deployment and Service, and the
+                ClusterIssuer, all healthy.
+              </title>
+              <defs>
+                <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                  <path class="p-arrow" d="M0 0 L8 4 L0 8 Z" />
+                </marker>
+                <marker id="dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path class="p-dim-head" d="M0 1 L10 5 L0 9 Z" />
+                </marker>
+              </defs>
+
+              <!-- The stack file -->
+              <rect class="p-file" x="0.5" y="40.5" width="232" height="318" />
+              <text class="p-label" x="0" y="28">stack.yaml</text>
+              <g class="p-code">
+                <text x="16" y="70"><tspan class="k">releases:</tspan></text>
+                <text x="16" y="94"><tspan class="k">  - name: </tspan><tspan class="v">traefik</tspan></text>
+                <text x="16" y="114"><tspan class="k">    namespace: </tspan>traefik</text>
+                <text x="16" y="134"><tspan class="k">    chart: </tspan>traefik/traefik</text>
+                <text x="16" y="154"><tspan class="k">    version: </tspan>43.2.0</text>
+                <text x="16" y="186"><tspan class="k">  - name: </tspan><tspan class="v">cert-manager</tspan></text>
+                <text x="16" y="206"><tspan class="k">    namespace: </tspan>cert-manager</text>
+                <text x="16" y="226"><tspan class="k">    chart: </tspan>jetstack/...</text>
+                <text x="16" y="258"><tspan class="k">  - name: </tspan><tspan class="v">issuers</tspan></text>
+                <text x="16" y="278"><tspan class="k">    chart: </tspan>./charts/issuers</text>
+                <text x="16" y="298"><tspan class="k">    needs:</tspan></text>
+                <text x="16" y="318"><tspan class="k">      - </tspan>cert-manager/...</text>
+              </g>
+
+              <!-- The dimension line: what turns one into the other -->
+              <path class="p-dim p-dim-run" pathLength="1" d="M244 200 H316" marker-end="url(#dim)" />
+              <text class="p-dim-text" x="280" y="190" text-anchor="middle">apply</text>
+
+              <!-- The graph -->
+              <rect class="p-ns-bg appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
+              <rect class="p-ns appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
+              <text class="p-label appear" style="--d: 0.5s" x="342" y="60">namespace traefik</text>
+
+              <g class="appear" style="--d: 0.75s">
+                <rect class="p-node p-lift" x="342.5" y="74.5" width="140" height="56" />
+                <rect class="p-bar" x="342.5" y="74.5" width="4" height="56" style="--d: 0.75s" />
+                <text class="p-label" x="356" y="96">Deployment</text>
+                <text class="p-name" x="356" y="117">traefik</text>
+                <circle class="p-dot" cx="470" cy="92" r="3.5" style="--d: 0.75s" />
+              </g>
+              <g class="appear" style="--d: 0.95s">
+                <rect class="p-node p-lift" x="508.5" y="74.5" width="140" height="56" />
+                <rect class="p-bar" x="508.5" y="74.5" width="4" height="56" style="--d: 0.95s" />
+                <text class="p-label" x="522" y="96">Service</text>
+                <text class="p-name" x="522" y="117">traefik</text>
+                <circle class="p-dot" cx="636" cy="92" r="3.5" style="--d: 0.95s" />
+              </g>
+              <path class="p-edge routes draw" pathLength="1" style="--d: 1.1s" d="M506 102 H484" marker-end="url(#arr)" />
+
+              <rect class="p-ns-bg appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
+              <rect class="p-ns appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
+              <text class="p-label appear" style="--d: 0.65s" x="342" y="196">namespace cert-manager</text>
+
+              <g class="appear" style="--d: 1.05s">
+                <rect class="p-node p-lift" x="342.5" y="210.5" width="140" height="56" />
+                <rect class="p-bar" x="342.5" y="210.5" width="4" height="56" style="--d: 1.05s" />
+                <text class="p-label" x="356" y="232">Deployment</text>
+                <text class="p-name" x="356" y="253">cert-manager</text>
+                <circle class="p-dot" cx="470" cy="228" r="3.5" style="--d: 1.05s" />
+              </g>
+              <g class="appear" style="--d: 1.2s">
+                <rect class="p-node p-lift" x="508.5" y="210.5" width="140" height="56" />
+                <rect class="p-bar" x="508.5" y="210.5" width="4" height="56" style="--d: 1.2s" />
+                <text class="p-label" x="522" y="232">Service</text>
+                <text class="p-name" x="522" y="253">webhook</text>
+                <circle class="p-dot" cx="636" cy="228" r="3.5" style="--d: 1.2s" />
+              </g>
+              <path class="p-edge routes draw" pathLength="1" style="--d: 1.35s" d="M506 238 H484" marker-end="url(#arr)" />
+
+              <g class="appear" style="--d: 1.45s">
+                <rect class="p-node p-lift" x="342.5" y="288.5" width="140" height="56" />
+                <rect class="p-bar" x="342.5" y="288.5" width="4" height="56" style="--d: 1.45s" />
+                <text class="p-label" x="356" y="310">ClusterIssuer</text>
+                <text class="p-name" x="356" y="331">letsencrypt</text>
+                <circle class="p-dot" cx="470" cy="306" r="3.5" style="--d: 1.45s" />
+              </g>
+              <path class="p-edge draw" pathLength="1" style="--d: 1.6s" d="M412 286 V270" marker-end="url(#arr)" />
+
+              <!-- Health legend, plotted last -->
+              <g class="appear" style="--d: 2.2s">
+                <circle class="p-dot" cx="336" cy="392" r="3.5" style="--d: 1.4s" />
+                <text class="p-label" x="346" y="396">5 objects, all healthy, updated as they change</text>
+              </g>
+            </svg>
+            <figcaption><b>Figure A.</b> examples/stack.yaml, applied to a fresh cluster.</figcaption>
+          </figure>
+        </div>
+
+        <section class="wrap ground-alt" aria-labelledby="how">
+          <div class="section-head">
+            <h2 id="how">Three steps, and every one can be undone.</h2>
+            <p>
+              Each command is safe to run again. An existing k3s is adopted with its settings kept, and
+              uninstalling gives them back.
+            </p>
+          </div>
+          <ol class="steps">
+            <li>
+              <h3>Set up the server</h3>
+              <p>
+                The wizard installs k3s, or adopts the one already there, then deploys the web UI: on your
+                domain with a Let's Encrypt certificate, or behind an SSH tunnel.
+              </p>
+              <pre><code>curl -fsSL https://jgermade.github.io/k8smatic/setup.sh | sudo sh</code></pre>
+            </li>
+            <li>
+              <h3>Describe the cluster in one file</h3>
+              <p>
+                Helm repositories and releases, their versions, values and the order they need. Secrets come
+                from the environment, never from the file.
+              </p>
+              <pre><code><span class="c"># stack.yaml</span>
+releases:
+  - name: blog
+    namespace: apps
+    chart: oci://ghcr.io/.../blog
+    version: 2.4.1</code></pre>
+            </li>
+            <li>
+              <h3>Compare, then apply</h3>
+              <p>
+                See what would change, object by object, before anything does. Apply installs, upgrades and
+                repairs drift; rollback takes a release back one revision.
+              </p>
+              <pre><code>k8smatic diff -f stack.yaml
+k8smatic apply -f stack.yaml</code></pre>
+            </li>
+          </ol>
+        </section>
+
+        <section class="wrap ground-dark" aria-labelledby="ui">
+          <div class="section-head">
+            <h2 id="ui">The cluster as a drawing, with the plan laid over it.</h2>
+            <p>
+              The web UI draws every object and how they connect: what owns what, what routes where, what
+              mounts which volume. Compare with your stack and the changes are marked right on the graph.
+            </p>
+          </div>
+          <figure class="shot">
+            <div class="shot-frame">
+              <picture>
+                <source srcset="graph-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img
+                  src="graph-light.webp"
+                  width="1730"
+                  height="540"
+                  loading="lazy"
+                  alt="The k8smatic graph comparing a cluster with its stack: in namespace shop, the web Deployment is marked as changed, a new web-settings ConfigMap as added, and the uploads volume claim as removed."
+                />
+              </picture>
+              <span class="pin left" style="left: 47%; top: 29%; --len: 60px"
+                ><span class="callout"><span class="tag change">Change</span>: a new image for web</span></span
+              >
+              <span class="pin" style="left: 66%; top: 27%; --len: 60px"
+                ><span class="callout"><span class="tag add">Add</span>: a ConfigMap the next apply creates</span></span
+              >
+              <span class="pin below left" style="left: 85%; top: 54%; --len: 64px"
+                ><span class="callout"><span class="tag remove">Remove</span>: gone from the chart</span></span
+              >
+            </div>
+            <figcaption>
+              <b>Figure B.</b> The graph after Compare with stack: one release, three changes, one failing
+              StatefulSet.
+            </figcaption>
+          </figure>
+        </section>
+
+        <section class="wrap" aria-labelledby="notes">
+          <div class="section-head">
+            <h2 id="notes">General notes</h2>
+            <p>What it does for you, and what it leaves alone.</p>
+          </div>
+          <ol class="notes">
+            <li><span><b>One binary, no dependencies on the server.</b> Helm is built in; the helm command is optional.</span></li>
+            <li><span><b>k3s installed over SSH or on the server itself,</b> pinned and checksum-verified, or an existing one adopted with its version, settings and Traefik kept.</span></li>
+            <li><span><b>Drift is repaired.</b> Objects edited by hand are put back on the next apply, and the diff shows it first.</span></li>
+            <li><span><b>Sign in with passkeys,</b> or with codes sent by email. No passwords to leak.</span></li>
+            <li><span><b>Owners and admins.</b> Every action in the UI runs as the person who signed in, through Kubernetes impersonation, and lands in the audit log.</span></li>
+            <li><span><b>Runs on your laptop or in the cluster.</b> <code>k8smatic ui</code> locally, or installed in the cluster with the stack edited in the browser.</span></li>
+            <li><span><b>Logs, events, restart, scale, rollback</b> from the node you clicked in the graph.</span></li>
+            <li><span><b>Open source, Apache-2.0.</b> Approaching its first release, 0.1: try it on a server you can rebuild.</span></li>
+          </ol>
+        </section>
+
+        <footer class="wrap tb-wrap">
+          <div class="title-block">
+            <div class="big wide">
+              <dl><dt>Project</dt><dd>k8smatic</dd></dl>
+            </div>
+            <div>
+              <dl><dt>License</dt><dd><a href="https://github.com/jgermade/k8smatic/blob/main/LICENSE">Apache-2.0</a></dd></dl>
+            </div>
+            <div>
+              <dl><dt>Status</dt><dd>Before 0.1</dd></dl>
+            </div>
+            <div class="wide">
+              <dl><dt>Title</dt><dd>From an empty server to a cluster you can see</dd></dl>
+            </div>
+            <div>
+              <dl><dt>Source</dt><dd><a href="https://github.com/jgermade/k8smatic">GitHub</a></dd></dl>
+            </div>
+            <div>
+              <dl><dt>Security</dt><dd><a href="https://github.com/jgermade/k8smatic/blob/main/SECURITY.md">Report an issue</a></dd></dl>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script>
+      // Copies the setup command; the button says what happened.
+      const button = document.getElementById("copy");
+      const command = document.querySelector("#setup-cmd code").textContent;
+      const label = button.querySelector("span");
+      let timer;
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(command);
+          label.textContent = "Copied";
+          button.classList.add("copied");
+        } catch {
+          getSelection().selectAllChildren(document.querySelector("#setup-cmd code"));
+          label.textContent = "Selected";
+        }
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          label.textContent = "Copy";
+          button.classList.remove("copied");
+        }, 1800);
+      });
+    </script>
+  </body>

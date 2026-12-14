@@ -1,0 +1,227 @@
+<script :setup lang="ts">
+  // The live resource graph: a server-sent event stream of snapshots
+  // (/api/graph/events), drawn by ResourceGraph. "Compare with stack" lays
+  // the visual diff (/api/diff) over it: what the next apply would add,
+  // change or remove. The plan is a snapshot; the live graph keeps moving.
+  // From there the stack can be applied (after a confirmation), and any
+  // action taken in the details panel compares again.
+  import type { Graph } from "../lib/graph";
+  import type { Plan } from "../lib/diff";
+  import type { ApplyResult } from "../lib/actions";
+  const { applyStack } = await import("../lib/actions");
+  const { apiUrl, errorMessage, ApiError } = await import("../lib/api");
+  const { fetchPlan, overlay, summarize, inSync, changesById } = await import("../lib/diff");
+  const { ICON } = await import("../lib/icons");
+  const [ResourceGraph] = await $importAll(["../components/ResourceGraph.html"]);
+
+  let graph: Graph | null = null;
+  let state = "connecting"; // connecting | live | reconnecting
+  let error = "";
+  let missing: string[] = [];
+
+  let plan: Plan | null = null;
+  let comparing = false;
+  let diffError = "";
+  let noStack = false;
+
+  $: objectCount = graph ? (graph as Graph).nodes.length : 0;
+  $: shown = graph && plan ? overlay(graph as Graph, plan as Plan) : graph;
+  $: changes = plan ? changesById(plan as Plan) : null;
+  $: summary = plan ? summarize(plan as Plan) : null;
+
+  const compare = async () => {
+    comparing = true;
+    diffError = "";
+    noStack = false;
+    try {
+      plan = await fetchPlan();
+    } catch (err) {
+      noStack = err instanceof ApiError && err.status === 409;
+      diffError = errorMessage(err);
+    } finally {
+      comparing = false;
+    }
+  };
+  const closeDiff = () => {
+    plan = null;
+    diffError = "";
+    asking = false;
+    applied = null;
+    applyError = "";
+  };
+
+  let asking = false;
+  let applying = false;
+  let applied: ApplyResult | null = null;
+  let applyError = "";
+  const doApply = async () => {
+    applying = true;
+    applyError = "";
+    applied = null;
+    try {
+      applied = await applyStack();
+      asking = false;
+    } catch (err) {
+      applyError = errorMessage(err);
+    } finally {
+      applying = false;
+    }
+    await compare();
+  };
+  // Something changed through the details panel: refresh the comparison.
+  const onChanged = () => {
+    if (plan) void compare();
+  };
+  const at = (iso: string) =>
+    new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  const source = new EventSource(apiUrl("graph/events"));
+  source.addEventListener("open", () => {
+    state = "live";
+  });
+  source.addEventListener("graph", (e) => {
+    graph = JSON.parse((e as MessageEvent<string>).data) as Graph;
+    missing = graph.missing ?? [];
+    state = "live";
+    error = "";
+  });
+  source.addEventListener("error", (e) => {
+    // A server "error" event carries data; a dropped connection does not.
+    const data = (e as MessageEvent<string>).data;
+    if (data) {
+      try {
+        error = (JSON.parse(data) as { error: string }).error;
+      } catch {
+        error = data;
+      }
+    }
+    state = source.readyState === EventSource.CLOSED ? "closed" : "reconnecting";
+  });
+  source.addEventListener("end", () => {
+    // The session ended or the role changed: the app decides what is next.
+    source.close();
+    $emit("ended");
+  });
+  $destroyed(() => source.close());
+</script>
+
+<section class="card graph-card">
+  <header class="view-head">
+    <div>
+      <h1>Resource graph</h1>
+      <p :if="graph" class="state">
+        <strong>{{ objectCount }} objects</strong>, redrawn as they change. Compare with your stack
+        to see what the next apply would do.
+      </p>
+      <p :else class="state">Reading the cluster...</p>
+    </div>
+    <div class="actions">
+      <span class="live muted" :class="state" role="status">
+        <svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 4 A4 4 0 1 1 8 12 A4 4 0 1 1 8 4 Z" /></svg
+        >{{ state === "live" ? "live" : state === "connecting" ? "connecting" : "reconnecting" }}
+      </span>
+      <button :if="!plan" :disabled="comparing || !graph" @click="compare">
+        {{ comparing ? "Comparing..." : "Compare with stack" }}
+      </button>
+    </div>
+  </header>
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+  <p :if="missing.length" class="muted">
+    Not shown (no permission, or not served by this cluster): {{ missing.join(", ") }}
+  </p>
+  <p :if="diffError" class="alert" :class="noStack ? 'warn' : 'error'" role="alert">
+    {{ diffError }}
+  </p>
+  <div :if="plan && summary" class="diff-bar row" role="status">
+    <div class="grow">
+      <strong :if="inSync(summary)">The cluster matches stack {{ plan.stack }}.</strong>
+      <span :else
+        ><strong>Applying stack {{ plan.stack }} would</strong> add {{ summary.create }}, change {{
+        summary.update }} and remove {{ summary.delete }} objects.</span
+      >
+      <span :if="summary.install.length"> Installs {{ summary.install.join(", ") }}.</span>
+      <span :if="summary.orphans.length">
+        No longer in the file, kept until <code>apply --prune</code>: {{ summary.orphans.join(", ")
+        }}.</span
+      >
+      <span class="muted"> Compared at {{ at(plan.at) }}.</span>
+    </div>
+    <button
+      :if="!inSync(summary) && !asking"
+      :disabled="comparing || applying"
+      @click="asking = true"
+    >
+      Apply
+    </button>
+    <button class="secondary" :disabled="comparing || applying" @click="compare">
+      {{ comparing ? "Comparing..." : "Compare again" }}
+    </button>
+    <button class="link icon-button" aria-label="Close the comparison" @click="closeDiff">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>
+    </button>
+  </div>
+  <div :if="plan && asking" class="apply-confirm" role="alertdialog" aria-label="Confirm apply">
+    <strong>Apply stack {{ plan.stack }} now?</strong>
+    <p>
+      Every release of the stack file is installed, upgraded or repaired, as
+      <code>k8smatic apply</code> does, as you. Releases no longer in the file are kept.
+    </p>
+    <p :if="applyError" class="alert error" role="alert">{{ applyError }}</p>
+    <div class="row">
+      <button :disabled="applying" @click="doApply">
+        {{ applying ? "Applying..." : "Confirm" }}
+      </button>
+      <button class="secondary" :disabled="applying" @click="asking = false">Cancel</button>
+    </div>
+  </div>
+  <div :if="applied" class="alert notice" role="status">
+    <strong>Applied.</strong>
+    <pre class="apply-log">{{ applied.log.trim() }}</pre>
+  </div>
+  <p :if="!graph && !error" class="muted">Reading the cluster...</p>
+  <ResourceGraph :if="shown" :graph="shown" :live="true" :changes="changes" @changed="onChanged" />
+</section>
+
+<style>
+  .apply-confirm {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-raised);
+    box-shadow: var(--edge-light), var(--raise-3);
+  }
+  .apply-confirm p {
+    margin: var(--space-2) 0;
+  }
+  .apply-log {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: pre-wrap;
+  }
+  .diff-bar {
+    align-items: center;
+    margin: var(--space-4) 0 0;
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--change);
+    background: var(--change-soft);
+  }
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+  }
+  .live .shape {
+    width: 9px;
+    height: 9px;
+    fill: var(--unknown);
+  }
+  .live.live .shape {
+    fill: var(--ok);
+  }
+  .live.reconnecting .shape {
+    fill: var(--warn);
+  }
+</style>

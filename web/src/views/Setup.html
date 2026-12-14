@@ -1,0 +1,150 @@
+<script :setup="{ suggested }" lang="ts">
+  import type { User } from "../lib/api";
+  const [SmtpFields] = await $importAll(["../components/SmtpFields.html"]);
+  const { api, errorMessage, setupTokenFromHash } = await import("../lib/api");
+  const { passkeysSupported } = await import("../lib/webauthn");
+  const { registerPasskey, defaultPasskeyName } = await import("../lib/session");
+
+  // token -> form -> code -> passkey
+  let step = "token";
+  let token = setupTokenFromHash(location.hash);
+  let email = "";
+  let smtp = { host: "", port: 587, username: "", password: "", from: "", security: "starttls" };
+  // `make up` suggests its Mailpit, so local setup needs only an email.
+  const prefilled = !!suggested;
+  if (suggested) smtp = { ...smtp, ...suggested };
+  const setSmtp = (e: { key: string; value: string }) => (smtp = { ...smtp, [e.key]: e.value });
+  let setupId = "";
+  let code = "";
+  let owner: User | null = null;
+  let error = "";
+  let busy = false;
+  const canPasskey = passkeysSupported();
+
+  // The token is a secret: take it out of the address bar and history.
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+
+  const run = async (fn: () => Promise<void>) => {
+    error = "";
+    busy = true;
+    try {
+      await fn();
+    } catch (err) {
+      error = errorMessage(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const checkToken = () =>
+    run(async () => {
+      await api("POST", "setup/token", { token: token.trim() });
+      step = "form";
+    });
+
+  const start = () =>
+    run(async () => {
+      if (!smtp.from) smtp.from = `k8smatic <${email.trim()}>`;
+      const res = await api<{ setupId: string }>("POST", "setup/start", {
+        token: token.trim(),
+        email: email.trim(),
+        smtp: { ...smtp, port: Number(smtp.port) },
+      });
+      setupId = res.setupId;
+      step = "code";
+    });
+
+  const confirm = () =>
+    run(async () => {
+      owner = await api<User>("POST", "setup/confirm", { setupId, code: code.trim() });
+      step = canPasskey ? "passkey" : "done";
+      if (!canPasskey) $emit("signed-in", owner);
+    });
+
+  const addPasskey = () =>
+    run(async () => {
+      await registerPasskey(defaultPasskeyName(navigator.userAgent));
+      $emit("signed-in", owner);
+    });
+
+  const skip = () => $emit("signed-in", owner);
+
+  if (token) await checkToken();
+</script>
+
+<section class="card narrow">
+  <header class="view-head">
+    <div><h1>Set up k8smatic</h1></div>
+  </header>
+
+  <form :if="step === 'token'" @submit.prevent="checkToken">
+    <p>
+      Paste the setup token that <code>k8smatic ui</code> printed in your terminal, or open the link
+      it printed.
+    </p>
+    <label
+      >Setup token
+      <input
+        name="token"
+        autocomplete="off"
+        required
+        :value="token"
+        @input="token = $event.target.value"
+    /></label>
+    <button :disabled="busy">Continue</button>
+  </form>
+
+  <form :elseif="step === 'form'" @submit.prevent="start">
+    <p>
+      Choose the first owner and the mail server k8smatic uses for sign-in codes and invitations. A
+      code is sent to this address through this server; entering it confirms both.
+    </p>
+    <label
+      >Owner email
+      <input
+        name="email"
+        type="email"
+        autocomplete="email"
+        required
+        :value="email"
+        @input="email = $event.target.value"
+    /></label>
+    <p :if="prefilled" class="alert notice">
+      The mail server is prefilled with the local one this UI was started with (Mailpit, for
+      development): enter any email and read the code there.
+    </p>
+    <SmtpFields :smtp="smtp" @update="setSmtp($event.detail)" />
+    <button :disabled="busy">{{ busy ? "Sending code..." : "Send code" }}</button>
+  </form>
+
+  <form :elseif="step === 'code'" @submit.prevent="confirm">
+    <p>We sent a 6-digit code to <strong>{{ email }}</strong>. It expires in 10 minutes.</p>
+    <label
+      >Code
+      <input
+        name="code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        required
+        :value="code"
+        @input="code = $event.target.value"
+    /></label>
+    <div class="row">
+      <button :disabled="busy">Confirm</button>
+      <button type="button" class="link" @click="step = 'form'">Change settings</button>
+    </div>
+  </form>
+
+  <div :elseif="step === 'passkey'">
+    <p>
+      You are the owner now. Register a passkey to sign in next time without waiting for an email.
+    </p>
+    <div class="row">
+      <button :disabled="busy" @click="addPasskey">Register a passkey</button>
+      <button type="button" class="link" @click="skip">Later</button>
+    </div>
+  </div>
+
+  <p :if="error" class="alert error" role="alert">{{ error }}</p>
+</section>

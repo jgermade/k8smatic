@@ -1,0 +1,6 @@
+# Set by `k8smatic install`; see internal/install.
+image: ""
+baseURL: ""
+domain: ""
+ingressClass: ""
+acmeEmail: ""
