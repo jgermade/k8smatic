@@ -226,6 +226,10 @@
         gap: clamp(28px, 4vw, 64px);
         align-items: center;
         padding-block: clamp(48px, 8vw, 104px) clamp(40px, 6vw, 80px);
+        /* Lit from the top left in the signal, warmed from the right. */
+        background:
+          radial-gradient(70% 90% at 8% 0%, color-mix(in srgb, var(--accent-soft) 85%, transparent), transparent 70%),
+          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #241d14), transparent 70%);
       }
       /* The drafting grid, only behind the hero, fading out below it */
       .hero::before {
@@ -502,10 +506,34 @@
         }
       }
 
-      /* Sections */
+      /* Sections. Grounds change in whole blocks at the section edge:
+         the sheet, a sunken alternate, and one dark band mid-page. */
       section {
         border-top: 1px solid var(--line);
         padding-block: clamp(56px, 8vw, 96px);
+      }
+      .ground-alt {
+        background:
+          radial-gradient(80% 120% at 100% 100%, color-mix(in srgb, var(--accent-soft) 55%, transparent), transparent 70%),
+          var(--sunken);
+        box-shadow: inset 0 1px 3px color-mix(in srgb, var(--sh) 60%, transparent);
+      }
+      .ground-alt .steps pre {
+        background: var(--raised-2);
+      }
+      /* The dark band: the drawing's tokens resolved in dark, on near-black
+         with a cool pool of the signal from one corner. */
+      .ground-dark {
+        color-scheme: dark;
+        color: var(--fg);
+        border-top-color: #000;
+        background:
+          radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, #3b36d1 34%, transparent), transparent 60%),
+          radial-gradient(60% 90% at 100% 100%, color-mix(in srgb, #3b36d1 14%, transparent), transparent 70%),
+          #0b0c10;
+      }
+      .ground-dark + section {
+        border-top-color: #000;
       }
       .section-head {
         display: grid;
@@ -972,7 +1000,7 @@
           </figure>
         </div>
 
-        <section class="wrap" aria-labelledby="how">
+        <section class="wrap ground-alt" aria-labelledby="how">
           <div class="section-head">
             <h2 id="how">Three steps, and every one can be undone.</h2>
             <p>
@@ -1014,7 +1042,7 @@ k8smatic apply -f stack.yaml</code></pre>
           </ol>
         </section>
 
-        <section class="wrap" aria-labelledby="ui">
+        <section class="wrap ground-dark" aria-labelledby="ui">
           <div class="section-head">
             <h2 id="ui">The cluster as a drawing, with the plan laid over it.</h2>
             <p>
@@ -1025,9 +1053,8 @@ k8smatic apply -f stack.yaml</code></pre>
           <figure class="shot">
             <div class="shot-frame">
               <picture>
-                <source srcset="graph-dark.webp" media="(prefers-color-scheme: dark)" />
                 <img
-                  src="graph-light.webp"
+                  src="graph-dark.webp"
                   width="1730"
                   height="540"
                   loading="lazy"
