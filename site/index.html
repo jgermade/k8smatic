@@ -91,12 +91,21 @@
         margin: 0;
         padding: clamp(14px, 3vw, 44px) clamp(14px, 3vw, 44px) clamp(28px, 5vw, 72px);
       }
+      /* Links rest on a faint hairline; on hover a line draws left to right. */
       a {
         color: var(--accent);
-        text-underline-offset: 0.18em;
+        text-decoration: none;
+        background:
+          linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat,
+          linear-gradient(color-mix(in srgb, currentColor 30%, transparent), transparent) 0 100% / 100% 1px
+            no-repeat;
+        transition: background-size 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
       a:hover {
-        text-decoration-thickness: 2px;
+        background-size:
+          100% 1px,
+          100% 1px;
+        transition-duration: 150ms;
       }
       :focus-visible {
         outline: 2px solid var(--accent);
@@ -168,6 +177,7 @@
         border-bottom: 1px solid var(--line);
       }
       .brand {
+        background: none;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -193,12 +203,18 @@
         font-family: var(--mono);
         font-size: 14px;
       }
+      /* Nav words rest bare, darken and draw a line under the word. */
       .top-bar nav a {
         color: var(--fg);
-        text-decoration: none;
+        background-size:
+          0 1px,
+          0 0;
       }
       .top-bar nav a:hover {
-        color: var(--accent);
+        color: var(--fg);
+        background-size:
+          100% 1px,
+          0 0;
       }
 
       /* Hero */
@@ -282,12 +298,32 @@
         box-shadow: inset 0 1px 0 #fff;
         padding: 0 18px;
         cursor: pointer;
-        min-width: 84px;
+        min-width: 112px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .cmd button svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+      }
+      /* The glyph swaps to a check in place, holds, then returns. */
+      .cmd button .done,
+      .cmd button.copied .idle {
+        display: none;
+      }
+      .cmd button.copied .done {
+        display: block;
       }
       .cmd button:hover {
         background: #fff;
       }
       .cmd button:active {
+        scale: 0.985;
         background: #e4dfd4;
         box-shadow: inset 0 2px 3px hsl(32deg 22% 28% / 0.35);
       }
@@ -427,6 +463,27 @@
           stroke-dasharray: 1;
           stroke-dashoffset: 1;
           animation: draw 0.6s ease-in-out 0.2s forwards;
+        }
+      }
+      /* The hero arrives once: the heading rises, then what to do. */
+      @media (prefers-reduced-motion: no-preference) {
+        .hero > div > * {
+          animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        }
+        .hero h1 {
+          animation-duration: 700ms;
+        }
+        .hero .lede {
+          animation-delay: 350ms;
+        }
+        .hero .run {
+          animation-delay: 410ms;
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          translate: 0 12px;
         }
       }
       @keyframes draw {
@@ -804,7 +861,11 @@
               <label class="run-label" for="setup-cmd">Run it on the server itself</label>
               <div class="cmd">
                 <pre id="setup-cmd" tabindex="0"><span class="prompt">$ </span><code>curl -fsSL https://jgermade.github.io/k8smatic/setup.sh | sudo sh</code></pre>
-                <button type="button" id="copy" aria-describedby="setup-cmd">Copy</button>
+                <button type="button" id="copy" aria-describedby="setup-cmd">
+                  <svg class="idle" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M10.5 3.5v-1h-8v8h1" /></svg>
+                  <svg class="done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg>
+                  <span>Copy</span>
+                </button>
               </div>
               <div class="run-links">
                 <a href="setup.sh">Read setup.sh before you run it</a>
@@ -840,11 +901,11 @@
                 <text x="16" y="154"><tspan class="k">    version: </tspan>43.2.0</text>
                 <text x="16" y="186"><tspan class="k">  - name: </tspan><tspan class="v">cert-manager</tspan></text>
                 <text x="16" y="206"><tspan class="k">    namespace: </tspan>cert-manager</text>
-                <text x="16" y="226"><tspan class="k">    chart: </tspan>jetstack/…</text>
+                <text x="16" y="226"><tspan class="k">    chart: </tspan>jetstack/...</text>
                 <text x="16" y="258"><tspan class="k">  - name: </tspan><tspan class="v">issuers</tspan></text>
                 <text x="16" y="278"><tspan class="k">    chart: </tspan>./charts/issuers</text>
                 <text x="16" y="298"><tspan class="k">    needs:</tspan></text>
-                <text x="16" y="318"><tspan class="k">      - </tspan>cert-manager/…</text>
+                <text x="16" y="318"><tspan class="k">      - </tspan>cert-manager/...</text>
               </g>
 
               <!-- The dimension line: what turns one into the other -->
@@ -938,7 +999,7 @@
 releases:
   - name: blog
     namespace: apps
-    chart: oci://ghcr.io/…/blog
+    chart: oci://ghcr.io/.../blog
     version: 2.4.1</code></pre>
             </li>
             <li>
@@ -1036,15 +1097,22 @@ k8smatic apply -f stack.yaml</code></pre>
       // Copies the setup command; the button says what happened.
       const button = document.getElementById("copy");
       const command = document.querySelector("#setup-cmd code").textContent;
+      const label = button.querySelector("span");
+      let timer;
       button.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(command);
-          button.textContent = "Copied";
+          label.textContent = "Copied";
+          button.classList.add("copied");
         } catch {
           getSelection().selectAllChildren(document.querySelector("#setup-cmd code"));
-          button.textContent = "Press ⌘C";
+          label.textContent = "Selected";
         }
-        setTimeout(() => (button.textContent = "Copy"), 2000);
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          label.textContent = "Copy";
+          button.classList.remove("copied");
+        }, 1800);
       });
     </script>
   </body>

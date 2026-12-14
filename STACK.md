@@ -108,6 +108,15 @@ calls; `make e2e` loads it.
   `web/src/styles/tokens.test.ts` checks it. Add new pairs there.
 - 14px base text, 4px spacing (`--space-*`) on a 16px paper grid, radii 1-3px,
   hairlines.
+- Motion answers the pointer and nothing else (`--m-in` 150ms, `--m-out` 120ms,
+  `--m-press` 90ms, `--m-panel` 200ms, `--m-field` 140ms, one `--ease`, no
+  overshoot; all zero under reduced motion). Buttons step their fill and lift 1px
+  on hover (fine pointers only), sink 1px and scale .985 on press; links and
+  `button.link` rest on a faint hairline and draw a 1px line left to right; a graph
+  node lifts 2px; fields take the accent border and a 3px soft ring; the select
+  picker fades in with a 6px drop; a checkbox tick grows in from 70%. Transform,
+  opacity and colours only; never width, height or position, never on scroll. The
+  focus ring has no transition.
 - Depth: sheets of paper on a desk, lit from above. Layered shadows in the ink's
   warm hue (`--sh`), three heights: `--raise-1` controls, `--raise-2` panels and
   the top bar, `--raise-3` what floats (details panel, popovers, the apply

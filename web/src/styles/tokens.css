@@ -115,6 +115,23 @@
   --edge-light: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.06));
   --press: inset 0 1px 3px color-mix(in srgb, var(--sh) 90%, transparent);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+  /* Motion: short answers to the pointer, one ease-out, no overshoot.
+     Hover in, hover out, a press, a panel opening. */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-field: 140ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-in: 0ms;
+    --m-out: 0ms;
+    --m-press: 0ms;
+    --m-panel: 0ms;
+    --m-field: 0ms;
+  }
 }
 
 [data-theme="light"] {

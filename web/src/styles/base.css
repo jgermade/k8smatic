@@ -105,9 +105,21 @@ h3 {
 p {
   margin: 0 0 var(--space-3);
 }
+/* Links rest on a faint hairline; on hover a line draws left to right. */
 a {
   color: var(--accent);
-  text-underline-offset: 3px;
+  text-decoration: none;
+  background:
+    linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat,
+    linear-gradient(color-mix(in srgb, currentColor 30%, transparent), transparent) 0 100% / 100%
+      1px no-repeat;
+  transition: background-size var(--m-out) var(--ease);
+}
+a:hover {
+  background-size:
+    100% 1px,
+    100% 1px;
+  transition-duration: var(--m-in);
 }
 code,
 .id {
@@ -334,6 +346,9 @@ select {
   padding: 7px var(--space-3);
   min-height: 36px;
   box-shadow: var(--press);
+  transition:
+    border-color var(--m-field) var(--ease),
+    box-shadow var(--m-field) var(--ease);
 }
 input:hover,
 select:hover {
@@ -342,6 +357,9 @@ select:hover {
 input:focus-visible,
 select:focus-visible {
   border-color: var(--accent);
+  box-shadow:
+    var(--press),
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 input[type="number"] {
   width: 7rem;
@@ -411,7 +429,18 @@ label.choice .frame {
   stroke-width: 1;
 }
 label.choice .mark {
-  visibility: hidden;
+  opacity: 0;
+  scale: 0.7;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 160ms var(--ease),
+    scale 160ms var(--ease);
+}
+label.choice .frame {
+  transition:
+    fill var(--m-press) var(--ease),
+    stroke var(--m-press) var(--ease);
 }
 label.choice .tick {
   fill: none;
@@ -430,7 +459,8 @@ label.choice > input:checked + svg .frame {
   stroke: var(--fg);
 }
 label.choice > input:checked + svg .mark {
-  visibility: visible;
+  opacity: 1;
+  scale: 1;
 }
 label.choice > input:focus-visible + svg {
   outline: 2px solid var(--accent);
@@ -483,6 +513,18 @@ option::checkmark {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   box-shadow: var(--raise-3);
+  transition:
+    opacity var(--m-panel) var(--ease),
+    translate var(--m-panel) var(--ease),
+    display var(--m-panel) allow-discrete,
+    overlay var(--m-panel) allow-discrete;
+}
+/* Drawn from this state when it opens: a fade and a 6px drop. */
+@starting-style {
+  ::picker(select) {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 option {
   display: flex;
@@ -525,15 +567,29 @@ button {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     var(--raise-1);
+  /* Hover steps the fill and lifts 1px; a press sinks 1px below rest. */
+  transition:
+    translate var(--m-out) var(--ease),
+    scale var(--m-out) var(--ease),
+    background-color var(--m-out) var(--ease),
+    border-color var(--m-out) var(--ease),
+    color var(--m-out) var(--ease);
 }
-button:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+button:hover:not(:disabled, .link, .tab) {
+  background-color: color-mix(in srgb, var(--fg) 86%, var(--bg));
+  border-color: color-mix(in srgb, var(--fg) 86%, var(--bg));
+  transition-duration: var(--m-in);
+}
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled, .link, .tab, .nd-tab) {
+    translate: 0 -1px;
+  }
 }
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  translate: 0 1px;
+  scale: 0.985;
   box-shadow: var(--press);
+  transition-duration: var(--m-press);
 }
 button:disabled {
   opacity: 0.45;
@@ -546,9 +602,9 @@ button.secondary {
   box-shadow: var(--edge-light), var(--raise-1);
 }
 button.secondary:hover:not(:disabled) {
-  background: var(--fg);
+  background-color: color-mix(in srgb, var(--fg) 5%, var(--surface-raised));
   border-color: var(--fg);
-  color: var(--bg);
+  color: var(--fg);
 }
 button.link,
 button.tab {
@@ -558,12 +614,31 @@ button.tab {
   color: var(--accent);
   padding: 6px var(--space-2);
 }
+/* Same drawn underline as a link, under the label, not the padding. */
+button.link {
+  background:
+    linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat,
+    linear-gradient(color-mix(in srgb, currentColor 30%, transparent), transparent) 0 100% / 100%
+      1px no-repeat;
+  background-origin: content-box;
+  background-clip: content-box;
+  transition: background-size var(--m-out) var(--ease);
+}
 button.link:hover:not(:disabled) {
-  background: none;
+  background-size:
+    100% 1px,
+    100% 1px;
   border-color: transparent;
   color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  transition-duration: var(--m-in);
+}
+button.link.icon-button,
+button.link.icon-button:hover:not(:disabled) {
+  background: none;
+}
+button.link:active:not(:disabled) {
+  translate: none;
+  box-shadow: none;
 }
 button.danger {
   color: var(--bad);
@@ -572,6 +647,10 @@ button.danger:not(.link) {
   background: var(--bad);
   border-color: var(--bad);
   color: var(--surface);
+}
+button.danger:not(.link):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--bad) 86%, var(--fg));
+  border-color: color-mix(in srgb, var(--bad) 86%, var(--fg));
 }
 button.danger.link:hover:not(:disabled) {
   color: var(--bad);
@@ -878,6 +957,20 @@ table.users th {
 }
 .g-node {
   cursor: pointer;
+  transition: translate var(--m-out) var(--ease);
+}
+.g-node > rect.box {
+  transition: stroke var(--m-out) var(--ease);
+}
+/* A node opens its details: it lifts 2px and its frame darkens a step. */
+@media (hover: hover) and (pointer: fine) {
+  .g-node:hover {
+    translate: 0 -2px;
+    transition-duration: var(--m-in);
+  }
+}
+.g-node:not(.unhealthy, .chg-create, .chg-update, .chg-delete):hover > rect.box {
+  stroke: var(--fg-muted);
 }
 .g-node:focus-visible > rect.box {
   stroke: var(--accent);
