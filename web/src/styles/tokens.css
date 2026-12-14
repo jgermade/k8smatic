@@ -13,28 +13,28 @@
   color-scheme: light dark;
 
   /* Paper, panels and rules */
-  --bg: light-dark(#e0dbd0, #0a0b0d); /* the desk: deeper than the sheets on it */
-  --surface: light-dark(#fefdfa, #1c1d22);
-  --surface-sunken: light-dark(#f2eee6, #121317);
-  --line: light-dark(#d9d1c1, #303137);
-  --line-strong: light-dark(#a69c88, #4c4d55);
-  --grid: light-dark(#c9c1b1, #1d1e24);
+  --bg: light-dark(#e0dbd0, #1a1b20); /* the desk: deeper than the sheets on it */
+  --surface: light-dark(#fefdfa, #26272e);
+  --surface-sunken: light-dark(#f2eee6, #1f2026);
+  --line: light-dark(#d9d1c1, #3d3f48);
+  --line-strong: light-dark(#a69c88, #5c5e69);
+  --grid: light-dark(#c9c1b1, #2c2e35);
   /* The graph's drawing board and the node cards on it. In dark the board
      is lifted off the sheet so the drawing reads, and nodes sit above it. */
-  --board: light-dark(#f2eee6, #22242b);
-  --board-dot: light-dark(#c9c1b1, #3b3d46);
-  --node: light-dark(#ffffff, #2f3139);
+  --board: light-dark(#f2eee6, #2c2e36);
+  --board-dot: light-dark(#c9c1b1, #4a4c57);
+  --node: light-dark(#ffffff, #383a43);
 
   /* Ink */
   --fg: light-dark(#16171b, #ebe7de);
-  --fg-muted: light-dark(#5b574e, #a09b8f);
+  --fg-muted: light-dark(#5b574e, #aca79b);
   /* Four text levels: --fg primary, --fg-muted supporting, --fg-subtle
      metadata (counts, timestamps; on sheets only), --fg-disabled. */
-  --fg-subtle: light-dark(#67625a, #8e897e);
-  --fg-disabled: light-dark(#9a9488, #5f5b54);
+  --fg-subtle: light-dark(#67625a, #9c978c);
+  --fg-disabled: light-dark(#9a9488, #6a665f);
 
   /* Chrome: the top bar is always ink, in both schemes */
-  --chrome-bg: light-dark(#16171b, #08090a);
+  --chrome-bg: light-dark(#16171b, #111216);
   --chrome-fg: light-dark(#efebe3, #ebe7de);
   --chrome-muted: light-dark(#a6a093, #8e897e);
   --chrome-accent: light-dark(#8f8bff, #a29eff); /* the signal on ink */
@@ -47,21 +47,21 @@
   /* Signal: links, focus, selection, the brand mark */
   --accent: light-dark(#3b36d1, #a29eff);
   --accent-fg: light-dark(#ffffff, #121130);
-  --accent-soft: light-dark(#e5e3f7, #23214a);
+  --accent-soft: light-dark(#e5e3f7, #302d5e);
 
   /* Health, the same four everywhere (badges, graph nodes, lists) */
   --ok: light-dark(#17663a, #5cc98b);
-  --ok-soft: light-dark(#e0ecdf, #132a1c);
+  --ok-soft: light-dark(#e0ecdf, #1c3426);
   --warn: light-dark(#7a4c00, #e6ae4f);
-  --warn-soft: light-dark(#f3e7cc, #2e2410);
-  --bad: light-dark(#a62a17, #f07a66);
-  --bad-soft: light-dark(#f4dfd6, #36190f);
-  --unknown: light-dark(#625e55, #a29d92);
-  --unknown-soft: light-dark(#e6e1d6, #222220);
+  --warn-soft: light-dark(#f3e7cc, #3a2e17);
+  --bad: light-dark(#a62a17, #f58b78);
+  --bad-soft: light-dark(#f4dfd6, #42231a);
+  --unknown: light-dark(#625e55, #b0aba0);
+  --unknown-soft: light-dark(#e6e1d6, #2e2e2c);
 
   /* Diff (M4): added = ok, removed = bad, changed = its own hue */
   --change: light-dark(#0b5f77, #5cc3dc);
-  --change-soft: light-dark(#d9e9ec, #0f2a31);
+  --change-soft: light-dark(#d9e9ec, #18353c);
 
   /* Type: system faces only (no font files); monospace carries the voice */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -100,7 +100,7 @@
      surfaces also get lighter (--surface-raised) since shadows barely show.
      raise-1: controls; raise-2: panels and the top bar; raise-3: what floats
      over the page (details panel, popovers, confirmations). */
-  --surface-raised: light-dark(#ffffff, #25262c);
+  --surface-raised: light-dark(#ffffff, #30323a);
   /* Light on the desk: an indigo glow from the top left, warm from the right */
   --wash-signal: light-dark(rgb(59 54 209 / 0.12), rgb(162 158 255 / 0.1));
   --wash-warm: light-dark(rgb(255 248 232 / 0.7), rgb(230 174 79 / 0.05));

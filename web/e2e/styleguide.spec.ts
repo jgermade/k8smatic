@@ -14,7 +14,7 @@ test("the styleguide renders under the CSP in both schemes", async ({ page }) =>
   await page.getByRole("button", { name: "Light" }).click();
   await expect(surface).toHaveText("#fefdfa");
   await page.getByRole("button", { name: "Dark" }).click();
-  await expect(surface).toHaveText("#1c1d22");
+  await expect(surface).toHaveText("#26272e");
   expectClean(problems);
 });
 

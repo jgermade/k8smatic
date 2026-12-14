@@ -23,23 +23,23 @@
        */
       :root {
         color-scheme: light dark;
-        --bg: light-dark(#e0dbd0, #0a0b0d);
-        --sheet: light-dark(#fefdfa, #1c1d22);
-        --sunken: light-dark(#f2eee6, #0e0f12);
-        --line: light-dark(#d8d1c3, #383940);
-        --line-strong: light-dark(#a69c88, #4c4d55);
-        --grid: light-dark(#e4ded2, #1e1f24);
+        --bg: light-dark(#e0dbd0, #1a1b20);
+        --sheet: light-dark(#fefdfa, #26272e);
+        --sunken: light-dark(#f2eee6, #1f2026);
+        --line: light-dark(#d8d1c3, #3d3f48);
+        --line-strong: light-dark(#a69c88, #5c5e69);
+        --grid: light-dark(#e4ded2, #2c2e35);
         --fg: light-dark(#16171b, #ebe7de);
-        --muted: light-dark(#5b574e, #a09b8f);
+        --muted: light-dark(#5b574e, #aca79b);
         --accent: light-dark(#3b36d1, #a29eff);
-        --accent-soft: light-dark(#e5e3f7, #23214a);
+        --accent-soft: light-dark(#e5e3f7, #302d5e);
         --ok: light-dark(#17663a, #5cc98b);
-        --ok-soft: light-dark(#e0ecdf, #132a1c);
+        --ok-soft: light-dark(#e0ecdf, #1c3426);
         --warn: light-dark(#7a4c00, #e6ae4f);
-        --bad: light-dark(#a62a17, #f07a66);
+        --bad: light-dark(#a62a17, #f58b78);
         --change: light-dark(#0b5f77, #5cc3dc);
-        --unknown: light-dark(#625e55, #a29d92);
-        --chrome: light-dark(#16171b, #08090a);
+        --unknown: light-dark(#625e55, #b0aba0);
+        --chrome: light-dark(#16171b, #111216);
         --chrome-fg: light-dark(#efebe3, #ebe7de);
         --mark-gear: light-dark(#6b675e, #a6a093);
         --mark-helm: light-dark(#5f5aec, #b8b5ff);
@@ -49,7 +49,7 @@
         /* Depth: sheets of paper on a desk, lit from above. Layered shadows
            in the ink's own hue (never plain black); in dark, raised surfaces
            also get lighter, since shadows barely show there. */
-        --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.6));
+        --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.4));
         --raise-1:
           0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
           0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
@@ -67,8 +67,8 @@
           0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
         /* The top edge catching the light */
         --edge-light: inset 0 1px 0 light-dark(#ffffffb3, #ffffff14);
-        --raised: light-dark(#fffdf8, #1d1e22);
-        --raised-2: light-dark(#ffffff, #232429);
+        --raised: light-dark(#fffdf8, #2b2c33);
+        --raised-2: light-dark(#ffffff, #30323a);
 
         --step: 16px;
         --gutter: clamp(20px, 5vw, 64px);
@@ -81,7 +81,7 @@
       }
       html {
         background:
-          radial-gradient(120% 70% at 50% 0%, light-dark(#f7f4ee, #17181c) 0%, transparent 70%) no-repeat,
+          radial-gradient(120% 70% at 50% 0%, light-dark(#f7f4ee, #24252b) 0%, transparent 70%) no-repeat,
           var(--bg);
         color: var(--fg);
         font: 17px/1.55 var(--sans);
@@ -229,7 +229,7 @@
         /* Lit from the top left in the signal, warmed from the right. */
         background:
           radial-gradient(70% 90% at 8% 0%, color-mix(in srgb, var(--accent-soft) 85%, transparent), transparent 70%),
-          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #241d14), transparent 70%);
+          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #30291d), transparent 70%);
       }
       /* The drafting grid, only behind the hero, fading out below it */
       .hero::before {
@@ -376,7 +376,7 @@
           drop-shadow(0 8px 12px color-mix(in srgb, var(--sh) 70%, transparent));
       }
       .p-ns-bg {
-        fill: light-dark(#f1ede4, #131417);
+        fill: light-dark(#f1ede4, #1f2026);
       }
       .p-code {
         font: 12.5px var(--mono);
