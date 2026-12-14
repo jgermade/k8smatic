@@ -12,9 +12,9 @@ test("the styleguide renders under the CSP in both schemes", async ({ page }) =>
 
   const surface = page.locator('.swatch[data-token="surface"] + figcaption .id');
   await page.getByRole("button", { name: "Light" }).click();
-  await expect(surface).toHaveText("#faf8f3");
+  await expect(surface).toHaveText("#fefdfa");
   await page.getByRole("button", { name: "Dark" }).click();
-  await expect(surface).toHaveText("#17181b");
+  await expect(surface).toHaveText("#1c1d22");
   expectClean(problems);
 });
 

@@ -73,7 +73,9 @@
 </script>
 
 <section class="card narrow">
-  <h2>Settings</h2>
+  <header class="view-head">
+    <div><h1>Settings</h1></div>
+  </header>
 
   <form :if="step === 'form'" @submit.prevent="start">
     <p class="muted">

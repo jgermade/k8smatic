@@ -55,10 +55,17 @@
 </script>
 
 <section class="card stack-card">
-  <div class="row spread">
-    <h2>Stack</h2>
-    <span :if="doc && doc.location" class="muted id">{{ doc.location }}</span>
-  </div>
+  <header class="view-head">
+    <div>
+      <h1>Stack</h1>
+      <p class="state">
+        The releases this cluster should run. Compare it with the cluster from the graph.
+      </p>
+    </div>
+    <div :if="doc && doc.location" class="actions">
+      <span class="muted id">{{ doc.location }}</span>
+    </div>
+  </header>
   <p :if="loading" class="muted">Loading...</p>
   <p :if="error" class="alert error" role="alert">
     {{ error }}

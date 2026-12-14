@@ -49,8 +49,17 @@
 </script>
 
 <section class="card">
-  <h2>Users</h2>
-  <p class="muted" :if="!isOwner">Only owners can invite or change users.</p>
+  <header class="view-head">
+    <div>
+      <h1>Users</h1>
+      <p class="state">
+        <strong>{{ users.length }} {{ users.length === 1 ? "person" : "people" }}</strong> can sign
+        in.
+        <span :if="isOwner">Owners manage users and settings; admins operate the cluster.</span>
+        <span :else>Only owners can invite or change users.</span>
+      </p>
+    </div>
+  </header>
 
   <table class="users">
     <thead>
@@ -131,7 +140,6 @@
     </select>
     <button :disabled="busy">Invite</button>
   </form>
-  <p class="muted" :if="isOwner">Owners manage users and settings. Admins operate the cluster.</p>
 
   <p :if="notice" class="alert notice" role="status">{{ notice }}</p>
   <p :if="error" class="alert error" role="alert">{{ error }}</p>

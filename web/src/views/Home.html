@@ -21,27 +21,43 @@
 
   $: nodes = report?.nodes ?? [];
   $: releases = report?.releases ?? [];
+  $: attention =
+    nodes.filter((n) => !n.ready || n.problems?.length).length +
+    releases.filter((r) => r.health !== "healthy").length;
 
   await $mounted();
   await load();
 </script>
 
 <section class="card">
-  <div class="row spread">
-    <h2>Cluster</h2>
-    <button class="link" :disabled="loading" @click="load">
-      {{ loading ? "Refreshing..." : "Refresh" }}
-    </button>
-  </div>
+  <header class="view-head">
+    <div>
+      <h1>Cluster status</h1>
+      <p :if="report && attention" class="state">
+        <strong
+          >{{ attention }} {{ attention === 1 ? "thing needs" : "things need" }} attention</strong
+        >, listed in red below.
+      </p>
+      <p :elseif="report" class="state">
+        <strong>All healthy:</strong> {{ nodes.length }} {{ nodes.length === 1 ? "node" : "nodes"
+        }}, {{ releases.length }} {{ releases.length === 1 ? "release" : "releases" }}.
+      </p>
+      <p :else class="state">Reading the cluster...</p>
+    </div>
+    <div class="actions">
+      <button class="secondary" :disabled="loading" @click="load">
+        {{ loading ? "Refreshing..." : "Refresh" }}
+      </button>
+    </div>
+  </header>
   <p :if="error" class="alert error" role="alert">{{ error }}</p>
   <p :elseif="report" class="muted">
-    {{ report.server }}<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
-      <circle cx="2" cy="2" r="2" /></svg
+    <span class="id">{{ report.server }}</span
+    ><svg class="sep" viewBox="0 0 4 4" aria-hidden="true"><circle cx="2" cy="2" r="2" /></svg
     >Kubernetes {{ report.version }}
   </p>
-  <p :else class="muted">Loading...</p>
 
-  <h3>Nodes</h3>
+  <h2>Nodes</h2>
   <ul class="list">
     <li :each="n in nodes" :key="n.name">
       <span class="badge" :class="n.ready && !n.problems ? 'healthy' : 'unhealthy'"
@@ -65,7 +81,7 @@
   </ul>
   <p :if="report && !nodes.length" class="muted">No nodes.</p>
 
-  <h3>Releases</h3>
+  <h2>Releases</h2>
   <ul class="list">
     <li :each="r in releases" :key="r.id">
       <span class="badge" :class="r.health"

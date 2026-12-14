@@ -24,6 +24,7 @@
   let diffError = "";
   let noStack = false;
 
+  $: objectCount = graph ? (graph as Graph).nodes.length : 0;
   $: shown = graph && plan ? overlay(graph as Graph, plan as Plan) : graph;
   $: changes = plan ? changesById(plan as Plan) : null;
   $: summary = plan ? summarize(plan as Plan) : null;
@@ -105,18 +106,26 @@
 </script>
 
 <section class="card graph-card">
-  <div class="row spread">
-    <h2>Resource graph</h2>
-    <span class="grow"></span>
-    <button :if="!plan" class="secondary" :disabled="comparing || !graph" @click="compare">
-      {{ comparing ? "Comparing..." : "Compare with stack" }}
-    </button>
-    <span class="live muted" :class="state" role="status">
-      <svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 4 A4 4 0 1 1 8 12 A4 4 0 1 1 8 4 Z" /></svg
-      >{{ state === "live" ? "live" : state === "connecting" ? "connecting" : "reconnecting" }}
-    </span>
-  </div>
+  <header class="view-head">
+    <div>
+      <h1>Resource graph</h1>
+      <p :if="graph" class="state">
+        <strong>{{ objectCount }} objects</strong>, redrawn as they change. Compare with your stack
+        to see what the next apply would do.
+      </p>
+      <p :else class="state">Reading the cluster...</p>
+    </div>
+    <div class="actions">
+      <span class="live muted" :class="state" role="status">
+        <svg class="shape" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 4 A4 4 0 1 1 8 12 A4 4 0 1 1 8 4 Z" /></svg
+        >{{ state === "live" ? "live" : state === "connecting" ? "connecting" : "reconnecting" }}
+      </span>
+      <button :if="!plan" :disabled="comparing || !graph" @click="compare">
+        {{ comparing ? "Comparing..." : "Compare with stack" }}
+      </button>
+    </div>
+  </header>
   <p :if="error" class="alert error" role="alert">{{ error }}</p>
   <p :if="missing.length" class="muted">
     Not shown (no permission, or not served by this cluster): {{ missing.join(", ") }}
@@ -202,10 +211,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-label);
+    font-size: var(--text-xs);
   }
   .live .shape {
     width: 9px;

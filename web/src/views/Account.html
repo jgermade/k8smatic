@@ -31,14 +31,16 @@
 </script>
 
 <section class="card">
-  <h2>Your account</h2>
+  <header class="view-head">
+    <div><h1>Your account</h1></div>
+  </header>
   <p>
     {{ user.email }}<svg class="sep" viewBox="0 0 4 4" aria-hidden="true">
       <circle cx="2" cy="2" r="2" /></svg
     >{{ user.role }}
   </p>
 
-  <h3>Passkeys</h3>
+  <h2>Passkeys</h2>
   <ul class="list">
     <li :each="p in user.passkeys" :key="p.id">
       <strong>{{ p.name }}</strong>

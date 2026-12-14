@@ -21,12 +21,12 @@
     { name: "Diff", tokens: ["change", "change-soft"] },
   ];
   const sizes = [
-    ["xl", "Cluster overview"],
-    ["lg", "Releases"],
-    ["md", "Nodes"],
-    ["base", "Body text and controls, 14px: dense, like the tools it sits next to."],
-    ["sm", "Labels and secondary text"],
-    ["xs", "Badges and graph captions"],
+    ["xl", "View title, 28px"],
+    ["lg", "Subhead, 20px"],
+    ["md", "Section title, 16px"],
+    ["base", "Text and controls, 14px: dense, like the tools it sits next to."],
+    ["xs", "Labels, 12px"],
+    ["2xs", "Status tags and graph captions, 11px"],
   ];
   const spaces = [1, 2, 3, 4, 5, 6, 7];
   const healths = ["healthy", "progressing", "unhealthy", "missing", "unknown"];
@@ -132,8 +132,15 @@
         drawn over an invisible native input; selects use <code>&lt;selectedcontent&gt;</code>.
       </li>
       <li>
-        <strong>Monospace is the voice.</strong> Titles, labels, buttons and every Kubernetes
-        identifier, as typed in <code>kubectl</code>. Body text stays in the system sans.
+        <strong>Monospace is the voice, sentence case the tone.</strong> Titles and every Kubernetes
+        identifier or command are monospace, as typed in <code>kubectl</code>; text, labels and
+        buttons are the system sans. Nothing is set in capitals except status tags, which are
+        states, not words to read.
+      </li>
+      <li>
+        <strong>One scale.</strong> 12px labels, 14px text, 16px section titles, 28px the view
+        title. Every view opens with its title, one line on the state of things, and its main
+        action.
       </li>
       <li>
         <strong>Dense and calm.</strong> 14px text, 4px spacing on a 16px paper grid, hairlines.
@@ -606,26 +613,32 @@
     align-items: center;
   }
   .t-xl {
+    font-family: var(--font-mono);
     font-size: var(--text-xl);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.035em;
   }
   .t-lg {
+    font-family: var(--font-mono);
     font-size: var(--text-lg);
-    font-weight: 600;
+    font-weight: 700;
   }
   .t-md {
+    font-family: var(--font-mono);
     font-size: var(--text-md);
-    font-weight: 600;
+    font-weight: 700;
   }
   .t-base {
     font-size: var(--text-base);
   }
-  .t-sm {
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
   .t-xs {
     font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .t-2xs {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
     color: var(--fg-muted);
   }
   .bar {

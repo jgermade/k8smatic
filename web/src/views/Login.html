@@ -41,7 +41,9 @@
 </script>
 
 <section class="card narrow">
-  <h2>Sign in</h2>
+  <header class="view-head">
+    <div><h1>Sign in</h1></div>
+  </header>
 
   <div :if="step === 'passkey'">
     <button class="wide" :disabled="busy" @click="passkey">Sign in with a passkey</button>
