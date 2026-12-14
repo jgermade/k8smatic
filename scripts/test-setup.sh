@@ -38,8 +38,18 @@ EOF
   printf '[{"tag_name": "%s", "prerelease": true}]\n' "$1" >"$W/releases.json"
 }
 
+# PATH without any helm this machine has (GitHub's runners ship one), so the
+# helm CLI question is asked unless a test puts a helm on the PATH itself.
+NOHELM_PATH=""
+old_ifs=$IFS
+IFS=:
+for d in $PATH; do
+  [ -x "$d/helm" ] || NOHELM_PATH="${NOHELM_PATH:+$NOHELM_PATH:}$d"
+done
+IFS=$old_ifs
+
 setup() { # runs setup.sh with the test environment and extra VAR=value args
-  env K8SMATIC_DOWNLOAD_BASE="file://$W/dl" K8SMATIC_RELEASES_API="file://$W/releases.json" \
+  env PATH="$NOHELM_PATH" K8SMATIC_DOWNLOAD_BASE="file://$W/dl" K8SMATIC_RELEASES_API="file://$W/releases.json" \
     K8SMATIC_PREFIX="$W/prefix" K8SMATIC_TTY="$W/no-tty" HOME="$W/home" "$@" dash "$SETUP" >"$W/out" 2>&1
 }
 
@@ -101,7 +111,7 @@ mkdir -p "$W/otherbin"
 printf '#!/bin/sh\necho v3.19.0\n' >"$W/otherbin/helm"
 chmod +x "$W/otherbin/helm"
 : >"$W/log"
-check "install with an existing helm" setup PATH="$W/otherbin:$PATH" K8SMATIC_ACTION=install K8SMATIC_DOMAIN=none K8SMATIC_YES=1
+check "install with an existing helm" setup PATH="$W/otherbin:$NOHELM_PATH" K8SMATIC_ACTION=install K8SMATIC_DOMAIN=none K8SMATIC_YES=1
 check "no --helm-cli next to an existing helm" logged "init --local --take-over-k3s --yes"
 check "it says helm stays" grep -q "helm v3.19.0 is already installed at $W/otherbin/helm" "$W/out"
 setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=0 || true
