@@ -3,3 +3,7 @@ name: k8smatic
 description: The k8smatic web UI, served from inside the cluster.
 type: application
 version: 0.1.0
+home: https://jgermade.github.io/k8smatic/
+icon: https://jgermade.github.io/k8smatic/favicon.svg
+sources:
+  - https://github.com/jgermade/k8smatic

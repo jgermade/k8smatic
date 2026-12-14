@@ -25,8 +25,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: k8smatic
-          image: {{ required "image is required" .Values.image | quote }}
-          args: [serve, --base-url, {{ required "baseURL is required" .Values.baseURL | quote }}]
+          image: {{ include "k8smatic.image" . | quote }}
+          args: [serve, --base-url, {{ include "k8smatic.baseURL" . | quote }}]
           env:
             - name: POD_NAMESPACE
               valueFrom:

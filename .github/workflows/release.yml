@@ -2,7 +2,7 @@ name: Release
 
 # Manual release: bumps the version from the latest tag, builds and tests
 # through build.yml, publishes the GitHub release with the binaries, the image
-# on GHCR, and the site (setup.sh) on GitHub Pages.
+# and the Helm chart on GHCR, and the site (setup.sh) on GitHub Pages.
 on:
   workflow_dispatch:
     inputs:
@@ -109,9 +109,33 @@ jobs:
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.licenses=Apache-2.0
 
+  # The Helm chart, as an OCI package next to the image:
+  # helm install k8smatic oci://ghcr.io/<owner>/charts/k8smatic --version X.Y.Z
+  # Its appVersion is the release tag, so it runs the image of the same release.
+  chart:
+    runs-on: ubuntu-latest
+    needs: [version, image]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Package and push the chart
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          helm version
+          helm lint internal/install/chart/k8smatic --set image=check
+          helm package internal/install/chart/k8smatic --version "${VERSION#v}" --app-version "$VERSION" -d dist
+          echo "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push "dist/k8smatic-${VERSION#v}.tgz" "oci://ghcr.io/${OWNER,,}/charts"
+
   pages:
     runs-on: ubuntu-latest
-    needs: [release, image]
+    needs: [release, image, chart]
     permissions:
       pages: write
       id-token: write

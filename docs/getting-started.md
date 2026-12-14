@@ -100,6 +100,29 @@ host key already in `~/.ssh/known_hosts` (connect once with `ssh` first).
 To manage a cluster you did not install with k8smatic, skip `init` and pass its
 kubeconfig: `k8smatic apply --kubeconfig ~/.kube/config -f stack.yaml`.
 
+## With Helm
+
+Each release also publishes the in-cluster web UI as a Helm chart on GHCR, for
+clusters you manage with Helm or GitOps. It runs the image of the same release:
+
+```sh
+helm install k8smatic oci://ghcr.io/jgermade/charts/k8smatic \
+  --version 0.1.0 --namespace k8smatic --create-namespace \
+  --set domain=k8s.example.com --set acmeEmail=you@example.com --set ingressClass=traefik
+```
+
+| Value | Meaning |
+|---|---|
+| `domain` | Serve the UI at `https://<domain>` behind an ingress, with a Let's Encrypt certificate (needs cert-manager). Empty: reach it through an SSH tunnel at `http://localhost:7988`. |
+| `acmeEmail` | Let's Encrypt account email; required with `domain`. |
+| `ingressClass` | Ingress class for the domain; required with `domain` (`traefik` on k3s). |
+| `image` | Override the image (default `ghcr.io/jgermade/k8smatic:<chart appVersion>`). |
+| `baseURL` | Override the public URL (default from `domain`, or the tunnel). |
+
+The chart installs only k8smatic: unlike `k8smatic install`, it does not add
+Traefik or cert-manager when they are missing. The first owner's setup link
+still comes from `k8smatic install` (run it once against the same cluster).
+
 ## First sign-in
 
 The setup link opens a form for the **owner's email** and the **mail server**

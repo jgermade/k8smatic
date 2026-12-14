@@ -132,6 +132,50 @@ func TestChartRenders(t *testing.T) {
 	}
 }
 
+// The published chart installs with plain `helm install`: its image is the
+// release's own and the base URL follows the domain or the tunnel.
+func TestPublishedChartDefaults(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := Plan(Options{Image: "x", TunnelPort: "7988"}, Found{}, Record{}, dir); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := loader.Load(filepath.Join(dir, "chart", "k8smatic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderWith := func(values map[string]any) (string, error) {
+		vals, err := util.ToRenderValues(ch, values, common.ReleaseOptions{Name: ReleaseName, Namespace: Namespace}, nil)
+		if err != nil {
+			return "", err
+		}
+		out, err := engine.Render(ch, vals)
+		all := ""
+		for _, v := range out {
+			all += v
+		}
+		return all, err
+	}
+
+	if _, err := renderWith(map[string]any{}); err == nil {
+		t.Error("without an image or an appVersion the chart rendered")
+	}
+	ch.Metadata.AppVersion = "v1.2.3"
+	all, err := renderWith(map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(all, `image: "`+Image+`:v1.2.3"`) || !strings.Contains(all, `"http://localhost:7988"`) {
+		t.Errorf("defaults not applied:\n%s", all)
+	}
+	all, err = renderWith(map[string]any{"domain": "k8s.example.com", "acmeEmail": "me@example.com", "ingressClass": "traefik"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(all, `"https://k8s.example.com"`) {
+		t.Error("with a domain the base URL is https://<domain>")
+	}
+}
+
 func TestDetectAndRecord(t *testing.T) {
 	ctx := context.Background()
 	kube := fake.NewClientset(
