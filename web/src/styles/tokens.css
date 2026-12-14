@@ -19,10 +19,19 @@
   --line: light-dark(#d9d1c1, #303137);
   --line-strong: light-dark(#a69c88, #4c4d55);
   --grid: light-dark(#c9c1b1, #1d1e24);
+  /* The graph's drawing board and the node cards on it. In dark the board
+     is lifted off the sheet so the drawing reads, and nodes sit above it. */
+  --board: light-dark(#f2eee6, #22242b);
+  --board-dot: light-dark(#c9c1b1, #3b3d46);
+  --node: light-dark(#ffffff, #2f3139);
 
   /* Ink */
   --fg: light-dark(#16171b, #ebe7de);
   --fg-muted: light-dark(#5b574e, #a09b8f);
+  /* Four text levels: --fg primary, --fg-muted supporting, --fg-subtle
+     metadata (counts, timestamps; on sheets only), --fg-disabled. */
+  --fg-subtle: light-dark(#67625a, #8e897e);
+  --fg-disabled: light-dark(#9a9488, #5f5b54);
 
   /* Chrome: the top bar is always ink, in both schemes */
   --chrome-bg: light-dark(#16171b, #08090a);
@@ -95,22 +104,25 @@
   /* Light on the desk: an indigo glow from the top left, warm from the right */
   --wash-signal: light-dark(rgb(59 54 209 / 0.12), rgb(162 158 255 / 0.1));
   --wash-warm: light-dark(rgb(255 248 232 / 0.7), rgb(230 174 79 / 0.05));
-  --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.6));
+  /* Dark: shadows barely read, so they are lighter and every raise
+     carries a 1px light ring (--ring) instead. */
+  --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.35));
+  --ring: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08));
   --raise-1:
     0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
     0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
-    0 3px 4px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+    0 3px 4px -1.2px color-mix(in srgb, var(--sh) 60%, transparent), var(--ring);
   --raise-2:
     0 0.5px 0.6px color-mix(in srgb, var(--sh) 60%, transparent),
     0 2.5px 3px -0.4px color-mix(in srgb, var(--sh) 60%, transparent),
     0 5px 7px -0.8px color-mix(in srgb, var(--sh) 60%, transparent),
-    0 11px 14px -1.2px color-mix(in srgb, var(--sh) 55%, transparent);
+    0 11px 14px -1.2px color-mix(in srgb, var(--sh) 55%, transparent), var(--ring);
   --raise-3:
     0 0.5px 0.6px color-mix(in srgb, var(--sh) 55%, transparent),
     0 4px 5px -0.3px color-mix(in srgb, var(--sh) 55%, transparent),
     0 9px 11px -0.6px color-mix(in srgb, var(--sh) 55%, transparent),
     0 18px 22px -0.9px color-mix(in srgb, var(--sh) 55%, transparent),
-    0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
+    0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent), var(--ring);
   /* The top edge catching the light, and a surface pressed into the paper */
   --edge-light: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.06));
   --press: inset 0 1px 3px color-mix(in srgb, var(--sh) 90%, transparent);

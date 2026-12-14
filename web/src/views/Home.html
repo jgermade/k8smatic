@@ -51,7 +51,7 @@
     </div>
   </header>
   <p :if="error" class="alert error" role="alert">{{ error }}</p>
-  <p :elseif="report" class="muted">
+  <p :elseif="report" class="meta">
     <span class="id">{{ report.server }}</span
     ><svg class="sep" viewBox="0 0 4 4" aria-hidden="true"><circle cx="2" cy="2" r="2" /></svg
     >Kubernetes {{ report.version }}

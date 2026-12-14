@@ -117,12 +117,19 @@ calls; `make e2e` loads it.
   picker fades in with a 6px drop; a checkbox tick grows in from 70%. Transform,
   opacity and colours only; never width, height or position, never on scroll. The
   focus ring has no transition.
+- Text has four levels: `--fg`, `--fg-muted`, `--fg-subtle` (metadata, `.meta`,
+  on sheets only) and `--fg-disabled`. Every button's hit area reaches 44px tall
+  through a `::after`, whatever its drawn height.
+- The graph has its own surfaces: `--board` (the dotted drawing board,
+  `--board-dot`) and `--node` (node cards). In dark the board is lifted off the
+  sheet and the nodes sit a step above it, so the drawing reads.
 - Depth: sheets of paper on a desk, lit from above. Layered shadows in the ink's
   warm hue (`--sh`), three heights: `--raise-1` controls, `--raise-2` panels and
   the top bar, `--raise-3` what floats (details panel, popovers, the apply
   confirmation); fields and the graph canvas are pressed in (`--press`). In dark,
   raised surfaces are also lighter (`--surface-raised`). Never plain black shadows,
-  never a single-layer blur. The desk (`--bg`) is clearly deeper than the sheets
+  never a single-layer blur. In dark, shadows are lighter and every raise also
+  carries a 1px light ring (`--ring`), since shadows barely read there. The desk (`--bg`) is clearly deeper than the sheets
   (`--surface`), lit by two washes (`--wash-signal` indigo from the top left,
   `--wash-warm`); a view's head is a band tinted with `--accent-soft`; the graph
   sits on a dotted, sunken board with releases as indigo-tinted plates; list rows

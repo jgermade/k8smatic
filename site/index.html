@@ -663,9 +663,21 @@
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: var(--fg);
+        background: var(--leader);
+      }
+      /* Callouts are paper labels on the drawing in both schemes, so they
+         read on the light and the dark screenshot alike. */
+      /* Pins and leader lines follow the screenshot under them. */
+      .shot-frame {
+        --leader: #16171b;
+      }
+      @media (prefers-color-scheme: dark) {
+        .shot-frame {
+          --leader: #ebe7de;
+        }
       }
       .callout {
+        color-scheme: light;
         position: absolute;
         left: -22px;
         bottom: var(--len);
@@ -686,7 +698,7 @@
         top: 100%;
         width: 1px;
         height: var(--len);
-        background: var(--fg);
+        background: var(--leader);
       }
       .pin.left .callout {
         left: auto;

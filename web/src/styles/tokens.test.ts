@@ -33,6 +33,14 @@ const pairs: [string, string][] = [
       [t, "surface-raised"],
     ],
   ),
+  ...["fg", "fg-muted", "accent", "ok", "warn", "bad", "unknown", "change"].flatMap(
+    (t): [string, string][] => [
+      [t, "node"],
+      [t, "board"],
+    ],
+  ),
+  ["fg-subtle", "surface"],
+  ["fg-subtle", "surface-sunken"],
   ["ok", "ok-soft"],
   ["warn", "warn-soft"],
   ["bad", "bad-soft"],

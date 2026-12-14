@@ -104,6 +104,7 @@ h3 {
 }
 p {
   margin: 0 0 var(--space-3);
+  text-wrap: pretty;
 }
 /* Links rest on a faint hairline; on hover a line draws left to right. */
 a {
@@ -202,6 +203,11 @@ code,
 }
 .top .muted {
   color: var(--chrome-muted);
+}
+/* Metadata: the quietest text level, on sheets only. */
+.meta {
+  color: var(--fg-subtle);
+  font-size: var(--text-sm);
 }
 .who {
   margin-left: auto;
@@ -467,7 +473,7 @@ label.choice > input:focus-visible + svg {
   outline-offset: 2px;
 }
 label.choice:has(> input:disabled) {
-  color: var(--fg-muted);
+  color: var(--fg-disabled);
   cursor: not-allowed;
 }
 label.choice > input:disabled + svg {
@@ -506,6 +512,8 @@ option::checkmark {
   display: none;
 }
 ::picker(select) {
+  /* It grows out of its select, not from its middle. */
+  transform-origin: top center;
   margin-top: 2px;
   padding: 2px;
   background: var(--surface);
@@ -516,6 +524,7 @@ option::checkmark {
   transition:
     opacity var(--m-panel) var(--ease),
     translate var(--m-panel) var(--ease),
+    scale var(--m-panel) var(--ease),
     display var(--m-panel) allow-discrete,
     overlay var(--m-panel) allow-discrete;
 }
@@ -524,6 +533,7 @@ option::checkmark {
   ::picker(select) {
     opacity: 0;
     translate: 0 -6px;
+    scale: 0.97;
   }
 }
 option {
@@ -590,6 +600,18 @@ button:active:not(:disabled) {
   scale: 0.985;
   box-shadow: var(--press);
   transition-duration: var(--m-press);
+}
+/* The hit area reaches 44px tall even where the control is drawn at 36. */
+button {
+  position: relative;
+}
+button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+select > button::after {
+  content: none;
 }
 button:disabled {
   opacity: 0.45;
@@ -809,7 +831,7 @@ table.users th {
 }
 .g-group.release > rect {
   /* Helm releases are tinted plates on the board */
-  fill: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  fill: color-mix(in srgb, var(--accent-soft) 55%, var(--board));
   stroke: color-mix(in srgb, var(--accent) 35%, var(--line));
   stroke-dasharray: none;
 }
@@ -820,7 +842,7 @@ table.users th {
   font-size: 11px;
 }
 .g-node > rect.box {
-  fill: var(--surface-raised);
+  fill: var(--node);
   stroke: var(--fg);
   /* Nodes are cards laid on the drawing */
   filter: drop-shadow(0 1px 0.5px color-mix(in srgb, var(--sh) 80%, transparent))
@@ -983,7 +1005,7 @@ table.users th {
 }
 /* A collapsed group drawn as a node: a doubled frame. */
 .g-node.collapsed > rect.box {
-  fill: var(--surface-sunken);
+  fill: var(--board);
   stroke-dasharray: 5 3;
 }
 .shape {
