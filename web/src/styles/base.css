@@ -175,6 +175,13 @@ code,
   letter-spacing: -0.01em;
   color: var(--chrome-fg);
 }
+/* The wordmark: "matic" in the helm's indigo. */
+.brand .matic {
+  color: var(--mark-helm);
+}
+.top .brand .matic {
+  color: var(--chrome-mark-helm);
+}
 /* The mark in two tones: a grey gear and an indigo helm. */
 .logo {
   width: 24px;
