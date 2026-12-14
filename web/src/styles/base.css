@@ -175,6 +175,13 @@ code,
   letter-spacing: -0.01em;
   color: var(--chrome-fg);
 }
+/* The wordmark: "matic" in the helm's indigo. */
+.brand .matic {
+  color: var(--mark-helm);
+}
+.top .brand .matic {
+  color: var(--chrome-mark-helm);
+}
 /* The mark in two tones: a grey gear and an indigo helm. */
 .logo {
   width: 24px;
@@ -182,13 +189,13 @@ code,
   flex: none;
 }
 .logo .logo-gear {
-  fill: var(--mark-gear);
+  fill: url(#logo-spectrum);
 }
 .logo .logo-helm {
   fill: var(--mark-helm);
 }
 .top .logo .logo-gear {
-  fill: var(--chrome-mark-gear);
+  fill: url(#logo-spectrum);
 }
 .top .logo .logo-helm {
   fill: var(--chrome-mark-helm);
@@ -235,9 +242,12 @@ code,
   border-bottom-color: var(--chrome-muted);
   color: var(--chrome-fg);
 }
-.top button.tab.active {
+.top button.tab.active,
+.top button.tab.active:hover:not(:disabled) {
   color: var(--chrome-fg);
-  border-bottom-color: var(--chrome-accent);
+  border-bottom-color: transparent;
+  /* The active view is underlined in the spectrum, read on ink. */
+  background: linear-gradient(90deg, #4cc0f0, #b292ff 50%, #f17ad6) bottom / 100% 2px no-repeat;
   font-weight: 700;
 }
 
@@ -837,7 +847,7 @@ table.users th {
 }
 .g-group > text,
 .g-head > text {
-  fill: var(--fg-muted);
+  fill: var(--board-fg);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -962,7 +972,7 @@ table.users th {
   stroke: none;
 }
 .g-head > .icon {
-  color: var(--fg-muted);
+  color: var(--board-fg);
 }
 .g-head:hover > text,
 .g-head:hover > .icon {
@@ -1040,4 +1050,29 @@ button.icon-button {
 }
 .g-edge.removed {
   stroke: var(--bad);
+}
+
+/* The primary action is drawn in the spectrum; disabled ones stay flat. */
+button:not(.secondary, .link, .tab, .nd-tab, .danger, :disabled, select > button) {
+  border-color: transparent;
+  background: linear-gradient(90deg, #4766d0, #6152d4 50%, #8049c4) border-box;
+  color: #ffffff;
+  transition:
+    translate var(--m-out) var(--ease),
+    scale var(--m-out) var(--ease),
+    filter var(--m-out) var(--ease);
+}
+button:not(.secondary, .link, .tab, .nd-tab, .danger, :disabled, select > button):hover {
+  background: linear-gradient(90deg, #4766d0, #6152d4 50%, #8049c4) border-box;
+  border-color: transparent;
+  filter: brightness(1.08);
+  transition-duration: var(--m-in);
+}
+
+/* View titles in the spectrum */
+.view-head h1 {
+  background: var(--spectrum);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

@@ -1,6 +1,13 @@
-# Set by `k8smatic install`; see internal/install.
+# `k8smatic install` sets these. With `helm install` from the published chart
+# they are optional: the image defaults to the chart's own release, and the
+# base URL to https://<domain>, or http://localhost:7988 through an SSH tunnel.
+# Full image reference, e.g. ghcr.io/jgermade/k8smatic:v0.1.0
 image: ""
+# Public URL of the UI: https://<domain> or http://localhost:<port>
 baseURL: ""
+# Serve the UI behind an ingress with a Let's Encrypt certificate
 domain: ""
+# Ingress class for the domain; required with a domain (k3s: traefik)
 ingressClass: ""
+# Let's Encrypt account email; required with a domain
 acmeEmail: ""

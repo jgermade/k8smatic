@@ -23,33 +23,33 @@
        */
       :root {
         color-scheme: light dark;
-        --bg: light-dark(#e0dbd0, #0a0b0d);
-        --sheet: light-dark(#fefdfa, #1c1d22);
-        --sunken: light-dark(#f2eee6, #0e0f12);
-        --line: light-dark(#d8d1c3, #383940);
-        --line-strong: light-dark(#a69c88, #4c4d55);
-        --grid: light-dark(#e4ded2, #1e1f24);
+        --bg: light-dark(#e7e8f0, #1a1b20);
+        --sheet: light-dark(#fdfdff, #26272e);
+        --sunken: light-dark(#f3f2f9, #1f2026);
+        --line: light-dark(#e0e0ea, #3d3f48);
+        --line-strong: light-dark(#aeb0c2, #5c5e69);
+        --grid: light-dark(#e4e4ee, #2c2e35);
         --fg: light-dark(#16171b, #ebe7de);
-        --muted: light-dark(#5b574e, #a09b8f);
-        --accent: light-dark(#3b36d1, #a29eff);
-        --accent-soft: light-dark(#e5e3f7, #23214a);
-        --ok: light-dark(#17663a, #5cc98b);
-        --ok-soft: light-dark(#e0ecdf, #132a1c);
+        --muted: light-dark(#565a69, #bab5a9);
+        --accent: light-dark(#3b36d1, #b4b1ff);
+        --accent-soft: light-dark(#e5e3f7, #302d5e);
+        --ok: light-dark(#17663a, #6ad497);
+        --ok-soft: light-dark(#e0ecdf, #1c3426);
         --warn: light-dark(#7a4c00, #e6ae4f);
-        --bad: light-dark(#a62a17, #f07a66);
-        --change: light-dark(#0b5f77, #5cc3dc);
-        --unknown: light-dark(#625e55, #a29d92);
-        --chrome: light-dark(#16171b, #08090a);
+        --bad: light-dark(#a62a17, #f9a08f);
+        --change: light-dark(#0b5f77, #69cde4);
+        --unknown: light-dark(#625e55, #bdb8ad);
+        --chrome: light-dark(#16171b, #111216);
         --chrome-fg: light-dark(#efebe3, #ebe7de);
         --mark-gear: light-dark(#6b675e, #a6a093);
-        --mark-helm: light-dark(#5f5aec, #b8b5ff);
+        --mark-helm: light-dark(#4b3fd0, #c7bcff);
 
         --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
         /* Depth: sheets of paper on a desk, lit from above. Layered shadows
            in the ink's own hue (never plain black); in dark, raised surfaces
            also get lighter, since shadows barely show there. */
-        --sh: light-dark(rgb(74 60 40 / 0.2), rgb(0 0 0 / 0.6));
+        --sh: light-dark(rgb(40 44 80 / 0.16), rgb(0 0 0 / 0.4));
         --raise-1:
           0 0.5px 0.6px color-mix(in srgb, var(--sh) 70%, transparent),
           0 1.5px 2px -0.6px color-mix(in srgb, var(--sh) 70%, transparent),
@@ -67,8 +67,8 @@
           0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
         /* The top edge catching the light */
         --edge-light: inset 0 1px 0 light-dark(#ffffffb3, #ffffff14);
-        --raised: light-dark(#fffdf8, #1d1e22);
-        --raised-2: light-dark(#ffffff, #232429);
+        --raised: light-dark(#ffffff, #383a43);
+        --raised-2: light-dark(#ffffff, #2c2e35);
 
         --step: 16px;
         --gutter: clamp(20px, 5vw, 64px);
@@ -81,7 +81,7 @@
       }
       html {
         background:
-          radial-gradient(120% 70% at 50% 0%, light-dark(#f7f4ee, #17181c) 0%, transparent 70%) no-repeat,
+          radial-gradient(120% 70% at 50% 0%, light-dark(#f4f4fa, #24252b) 0%, transparent 70%) no-repeat,
           var(--bg);
         color: var(--fg);
         font: 17px/1.55 var(--sans);
@@ -191,7 +191,10 @@
         height: 30px;
       }
       .mark-gear {
-        fill: var(--mark-gear);
+        fill: url(#mark-spectrum);
+      }
+      .brand .matic {
+        color: var(--mark-helm);
       }
       .mark-helm {
         fill: var(--mark-helm);
@@ -199,6 +202,7 @@
       .top-bar nav {
         margin-left: auto;
         display: flex;
+        align-items: center;
         gap: 22px;
         font-family: var(--mono);
         font-size: 14px;
@@ -229,7 +233,7 @@
         /* Lit from the top left in the signal, warmed from the right. */
         background:
           radial-gradient(70% 90% at 8% 0%, color-mix(in srgb, var(--accent-soft) 85%, transparent), transparent 70%),
-          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #241d14), transparent 70%);
+          radial-gradient(60% 80% at 100% 30%, light-dark(#f6ead6, #30291d), transparent 70%);
       }
       /* The drafting grid, only behind the hero, fading out below it */
       .hero::before {
@@ -366,7 +370,7 @@
       }
 
       .p-frame {
-        fill: var(--sheet);
+        fill: light-dark(var(--sheet), #2f3139);
         stroke: var(--line-strong);
       }
       .p-file {
@@ -376,7 +380,7 @@
           drop-shadow(0 8px 12px color-mix(in srgb, var(--sh) 70%, transparent));
       }
       .p-ns-bg {
-        fill: light-dark(#f1ede4, #131417);
+        fill: light-dark(#f1ede4, #5c5e69);
       }
       .p-code {
         font: 12.5px var(--mono);
@@ -391,6 +395,10 @@
       .p-label {
         font: 11px var(--mono);
         fill: var(--muted);
+      }
+      /* Labels drawn straight on the namespace plates */
+      .p-on-board {
+        fill: light-dark(var(--muted), #f2eee6);
       }
       .p-name {
         font: 600 13px var(--mono);
@@ -809,19 +817,7 @@
         }
         .steps {
           grid-template-columns: minmax(0, 1fr);
-          border-top: 0;
-          border-left: 2px solid var(--fg);
-          margin-left: 14px;
-        }
-        .steps li,
-        .steps li + li {
-          padding: 0 0 28px 30px;
-          border-left: 0;
-        }
-        .steps li::before,
-        .steps li + li::before {
-          left: -15px;
-          top: 0;
+          gap: 28px;
         }
         .pin {
           display: none;
@@ -849,6 +845,12 @@
         .top-bar nav a.hide-sm {
           display: none;
         }
+        .top-bar nav {
+          gap: 14px;
+        }
+        .top-bar nav a.cta {
+          padding: 7px 11px;
+        }
         .lede {
           font-size: 17px;
         }
@@ -863,6 +865,261 @@
         .title-block .wide {
           grid-column: auto;
         }
+      }
+
+      /* ---- Colour pass: a spectrum from the signal (cyan, indigo, magenta)
+         for headings and accents, hues per object kind, cards for steps.
+         Health colours keep their meaning; hues only tell things apart. */
+      :root {
+        --hue-blue: light-dark(#0b84c4, #4cc0f0);
+        --hue-cyan: light-dark(#0a8fa8, #3fd0e6);
+        --hue-teal: light-dark(#0f8a7e, #3fd3c0);
+        --hue-violet: light-dark(#7a4be0, #b292ff);
+        --hue-indigo: light-dark(#4f46e5, #9a95ff);
+        --hue-magenta: light-dark(#c0389f, #f17ad6);
+        --hue-orange: light-dark(#d4661c, #ffa35c);
+        --hue-green: light-dark(#178a4c, #5fd79a);
+        --hue-red: light-dark(#cf3b2e, #ff8a7a);
+        --spectrum: linear-gradient(90deg, var(--hue-blue), var(--hue-violet) 50%, var(--hue-magenta));
+        --code-bg: light-dark(#1d2130, #15171f);
+        --code-fg: #e8e6f0;
+      }
+      .hue-blue { --hue: var(--hue-blue); }
+      .hue-cyan { --hue: var(--hue-cyan); }
+      .hue-teal { --hue: var(--hue-teal); }
+      .hue-violet { --hue: var(--hue-violet); }
+      .hue-indigo { --hue: var(--hue-indigo); }
+      .hue-orange { --hue: var(--hue-orange); }
+      .hue-green { --hue: var(--hue-green); }
+      .hue-red { --hue: var(--hue-red); }
+
+      /* Nav: one call to action */
+      .top-bar nav a.cta {
+        white-space: nowrap;
+        padding: 8px 14px;
+        border-radius: 8px;
+        color: #fff;
+        font-weight: 600;
+        background: linear-gradient(90deg, #4766d0, #6152d4 50%, #8049c4);
+        box-shadow: 0 6px 16px -6px color-mix(in srgb, #6152d4 45%, transparent);
+        transition: translate 150ms var(--ease-ui, ease), box-shadow 150ms;
+      }
+      .top-bar nav a.cta:hover {
+        color: #fff;
+        background-size: 100% 100%;
+        translate: 0 -1px;
+      }
+
+      /* Hero: pastel light over the drafting grid, the heading in the spectrum */
+      .hero {
+        background:
+          radial-gradient(60% 80% at 0% 0%, light-dark(#e6dcff, #2c2550), transparent 70%),
+          radial-gradient(50% 70% at 100% 70%, light-dark(#d6f3fb, #163540), transparent 70%),
+          radial-gradient(40% 50% at 60% 0%, light-dark(#fbe3f4, #3a2238), transparent 70%);
+      }
+      .hero h1 {
+        background: var(--spectrum);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        padding-bottom: 0.06em;
+      }
+      .cmd {
+        border: 0;
+        padding: 1.5px;
+        background: linear-gradient(90deg, #1a9fe0, #7a4be0 55%, #d8409f);
+        box-shadow: 0 14px 30px -14px color-mix(in srgb, #7a4be0 60%, transparent);
+      }
+      .cmd > * {
+        position: relative;
+      }
+      .cmd pre {
+        background: var(--code-bg);
+        border-radius: 6px 0 0 6px;
+      }
+      .cmd button {
+        border-radius: 0 6px 6px 0;
+        border-left: 0;
+      }
+
+      /* Figure A: the stack file as code, objects outlined by kind */
+      .p-file {
+        fill: var(--code-bg);
+        stroke: none;
+      }
+      .p-code {
+        fill: var(--code-fg);
+      }
+      .p-code .k {
+        fill: #9aa3c7;
+      }
+      .p-code .v {
+        fill: #8fd3ff;
+      }
+      .p-node.hue-blue,
+      .p-node.hue-violet,
+      .p-node.hue-orange {
+        stroke: var(--hue);
+        stroke-width: 1.5;
+      }
+      .p-ns-bg {
+        fill: light-dark(color-mix(in srgb, #e9f6fd 70%, transparent), color-mix(in srgb, #1d3a48 60%, transparent));
+      }
+      .p-dim,
+      .p-dim-text {
+        stroke: var(--hue-magenta);
+      }
+      .p-dim-text {
+        stroke: none;
+        fill: var(--hue-magenta);
+      }
+      .p-dim-head {
+        fill: var(--hue-magenta);
+      }
+
+      /* Steps: three cards on one coloured line each */
+      .steps {
+        border-top: 0;
+        gap: 18px;
+        counter-reset: step;
+      }
+      .steps li,
+      .steps li + li {
+        padding: 30px 22px 22px;
+        border: 1px solid var(--line);
+        border-left: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--raised);
+        box-shadow: var(--raise-2);
+      }
+      .steps li::after {
+        content: "";
+        position: absolute;
+        top: -1px;
+        left: 12px;
+        right: 12px;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--line-hue);
+      }
+      .steps li::before,
+      .steps li + li::before {
+        left: 12px;
+        top: -14px;
+        z-index: 1;
+        background: var(--dot);
+        color: #fff;
+        box-shadow: 0 0 0 4px var(--sunken), var(--raise-1);
+      }
+      .steps li:nth-child(1) {
+        --dot: var(--hue-blue);
+        --line-hue: linear-gradient(90deg, var(--hue-cyan), var(--hue-indigo));
+      }
+      .steps li:nth-child(2) {
+        --dot: var(--hue-orange);
+        --line-hue: linear-gradient(90deg, var(--hue-orange), var(--hue-magenta));
+      }
+      .steps li:nth-child(3) {
+        --dot: var(--hue-violet);
+        --line-hue: linear-gradient(90deg, var(--hue-magenta), var(--hue-violet));
+      }
+      .steps pre,
+      .ground-alt .steps pre {
+        background: var(--code-bg);
+        color: var(--code-fg);
+        border: 0;
+        border-radius: 8px;
+        box-shadow: none;
+      }
+      .steps pre .c {
+        color: #8e95b5;
+      }
+
+      /* The band: deep navy, the light graph on it, callouts in the change colours */
+      .ground-dark {
+        --muted: #c9cbe6;
+        background:
+          radial-gradient(70% 60% at 0% 0%, color-mix(in srgb, #5a4bd6 40%, transparent), transparent 65%),
+          radial-gradient(60% 70% at 100% 100%, color-mix(in srgb, #1a7fb0 22%, transparent), transparent 70%),
+          #161830;
+      }
+      .ground-dark .shot-frame {
+        --leader: #16171b;
+        border-color: #ffffff2e;
+        box-shadow: 0 30px 60px -24px #000000b3, 0 0 0 6px #ffffff0d;
+      }
+      .callout {
+        border: 0;
+        color: #fff;
+        box-shadow: 0 8px 18px -8px #00000066;
+        background: var(--c-bg);
+      }
+      .callout .tag.change,
+      .callout .tag.add,
+      .callout .tag.remove {
+        color: #fff;
+      }
+      .callout.change { --c-bg: #0e7f99; }
+      .callout.add { --c-bg: #13804a; }
+      .callout.remove { --c-bg: #c23a2c; }
+      .callout::after,
+      .pin::before {
+        background: var(--c-bg, var(--leader));
+      }
+      .pin:has(.change)::before { background: #0e7f99; }
+      .pin:has(.add)::before { background: #13804a; }
+      .pin:has(.remove)::before { background: #c23a2c; }
+
+      /* General notes: an icon per note instead of a number */
+      .notes li {
+        grid-template-columns: 40px 1fr;
+        gap: 14px;
+        align-items: start;
+        border-bottom: 0;
+        padding: 12px;
+        border-radius: 10px;
+      }
+      .notes li:hover {
+        background: light-dark(#f3f1fb, #2e2f3a);
+      }
+      .notes li::before {
+        content: none;
+      }
+      .ico {
+        color-scheme: light;
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg, color-mix(in srgb, var(--hue) 70%, #fff), var(--hue));
+        box-shadow: 0 6px 14px -6px var(--hue);
+      }
+      .ico svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: #fff;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .hue-indigo.ico,
+      .ico.hue-indigo { --hue: var(--hue-indigo); }
+
+      /* Title block: status in warn, GitHub with its mark */
+      .title-block .status {
+        color: var(--hue-orange);
+      }
+      a.gh {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      a.gh svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
       }
     </style>
   </head>
@@ -882,6 +1139,13 @@
       <header class="wrap top-bar">
         <a class="brand" href="./" aria-label="k8smatic home">
           <svg viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="mark-spectrum" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1a9fe0" />
+                <stop offset="0.55" stop-color="#7a4be0" />
+                <stop offset="1" stop-color="#d8409f" />
+              </linearGradient>
+            </defs>
             <path
               class="mark-gear"
               fill-rule="evenodd"
@@ -893,12 +1157,13 @@
               d="M30.10 26.50 L30.70 13.40 L33.30 13.40 L33.90 26.50 Z M35.12 27.09 L45.73 19.39 L47.35 21.42 L37.48 30.06 Z M37.78 31.37 L50.42 34.87 L49.84 37.41 L36.94 35.08 Z M36.10 36.13 L41.24 48.19 L38.90 49.32 L32.67 37.78 Z M31.33 37.78 L25.10 49.32 L22.76 48.19 L27.90 36.13 Z M27.06 35.08 L14.16 37.41 L13.58 34.87 L26.22 31.37 Z M26.52 30.06 L16.65 21.42 L18.27 19.39 L28.88 27.09 Z M39.00 32.00 A7.00 7.00 0 1 1 25.00 32.00 A7.00 7.00 0 1 1 39.00 32.00 Z M35.00 32.00 A3.00 3.00 0 1 0 29.00 32.00 A3.00 3.00 0 1 0 35.00 32.00 Z"
             />
           </svg>
-          k8smatic
+          <span>k8s<span class="matic">matic</span></span>
         </a>
         <nav aria-label="Project">
           <a class="hide-sm" href="https://github.com/jgermade/k8smatic/blob/main/docs/README.md">Docs</a>
           <a class="hide-sm" href="https://github.com/jgermade/k8smatic/releases">Releases</a>
           <a href="https://github.com/jgermade/k8smatic">GitHub</a>
+          <a class="cta" href="https://github.com/jgermade/k8smatic/blob/main/docs/getting-started.md">Get started</a>
         </nav>
       </header>
 
@@ -968,17 +1233,17 @@
               <!-- The graph -->
               <rect class="p-ns-bg appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
               <rect class="p-ns appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
-              <text class="p-label appear" style="--d: 0.5s" x="342" y="60">namespace traefik</text>
+              <text class="p-label p-on-board appear" style="--d: 0.5s" x="342" y="60">namespace traefik</text>
 
               <g class="appear" style="--d: 0.75s">
-                <rect class="p-node p-lift" x="342.5" y="74.5" width="140" height="56" />
+                <rect class="p-node p-lift hue-blue" x="342.5" y="74.5" width="140" height="56" />
                 <rect class="p-bar" x="342.5" y="74.5" width="4" height="56" style="--d: 0.75s" />
                 <text class="p-label" x="356" y="96">Deployment</text>
                 <text class="p-name" x="356" y="117">traefik</text>
                 <circle class="p-dot" cx="470" cy="92" r="3.5" style="--d: 0.75s" />
               </g>
               <g class="appear" style="--d: 0.95s">
-                <rect class="p-node p-lift" x="508.5" y="74.5" width="140" height="56" />
+                <rect class="p-node p-lift hue-violet" x="508.5" y="74.5" width="140" height="56" />
                 <rect class="p-bar" x="508.5" y="74.5" width="4" height="56" style="--d: 0.95s" />
                 <text class="p-label" x="522" y="96">Service</text>
                 <text class="p-name" x="522" y="117">traefik</text>
@@ -988,17 +1253,17 @@
 
               <rect class="p-ns-bg appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
               <rect class="p-ns appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
-              <text class="p-label appear" style="--d: 0.65s" x="342" y="196">namespace cert-manager</text>
+              <text class="p-label p-on-board appear" style="--d: 0.65s" x="342" y="196">namespace cert-manager</text>
 
               <g class="appear" style="--d: 1.05s">
-                <rect class="p-node p-lift" x="342.5" y="210.5" width="140" height="56" />
+                <rect class="p-node p-lift hue-blue" x="342.5" y="210.5" width="140" height="56" />
                 <rect class="p-bar" x="342.5" y="210.5" width="4" height="56" style="--d: 1.05s" />
                 <text class="p-label" x="356" y="232">Deployment</text>
                 <text class="p-name" x="356" y="253">cert-manager</text>
                 <circle class="p-dot" cx="470" cy="228" r="3.5" style="--d: 1.05s" />
               </g>
               <g class="appear" style="--d: 1.2s">
-                <rect class="p-node p-lift" x="508.5" y="210.5" width="140" height="56" />
+                <rect class="p-node p-lift hue-violet" x="508.5" y="210.5" width="140" height="56" />
                 <rect class="p-bar" x="508.5" y="210.5" width="4" height="56" style="--d: 1.2s" />
                 <text class="p-label" x="522" y="232">Service</text>
                 <text class="p-name" x="522" y="253">webhook</text>
@@ -1007,7 +1272,7 @@
               <path class="p-edge routes draw" pathLength="1" style="--d: 1.35s" d="M506 238 H484" marker-end="url(#arr)" />
 
               <g class="appear" style="--d: 1.45s">
-                <rect class="p-node p-lift" x="342.5" y="288.5" width="140" height="56" />
+                <rect class="p-node p-lift hue-orange" x="342.5" y="288.5" width="140" height="56" />
                 <rect class="p-bar" x="342.5" y="288.5" width="4" height="56" style="--d: 1.45s" />
                 <text class="p-label" x="356" y="310">ClusterIssuer</text>
                 <text class="p-name" x="356" y="331">letsencrypt</text>
@@ -1078,7 +1343,6 @@ k8smatic apply -f stack.yaml</code></pre>
           <figure class="shot">
             <div class="shot-frame">
               <picture>
-                <source srcset="graph-dark.webp" media="(prefers-color-scheme: dark)" />
                 <img
                   src="graph-light.webp"
                   width="1730"
@@ -1088,13 +1352,13 @@ k8smatic apply -f stack.yaml</code></pre>
                 />
               </picture>
               <span class="pin left" style="left: 47%; top: 29%; --len: 60px"
-                ><span class="callout"><span class="tag change">Change</span>: a new image for web</span></span
+                ><span class="callout change"><span class="tag change">Change</span>: a new image for web</span></span
               >
               <span class="pin" style="left: 66%; top: 27%; --len: 60px"
-                ><span class="callout"><span class="tag add">Add</span>: a ConfigMap the next apply creates</span></span
+                ><span class="callout add"><span class="tag add">Add</span>: a ConfigMap the next apply creates</span></span
               >
               <span class="pin below left" style="left: 85%; top: 54%; --len: 64px"
-                ><span class="callout"><span class="tag remove">Remove</span>: gone from the chart</span></span
+                ><span class="callout remove"><span class="tag remove">Remove</span>: gone from the chart</span></span
               >
             </div>
             <figcaption>
@@ -1110,14 +1374,14 @@ k8smatic apply -f stack.yaml</code></pre>
             <p>What it does for you, and what it leaves alone.</p>
           </div>
           <ol class="notes">
-            <li><span><b>One binary, no dependencies on the server.</b> Helm is built in; the helm command is optional.</span></li>
-            <li><span><b>k3s installed over SSH or on the server itself,</b> pinned and checksum-verified, or an existing one adopted with its version, settings and Traefik kept.</span></li>
-            <li><span><b>Drift is repaired.</b> Objects edited by hand are put back on the next apply, and the diff shows it first.</span></li>
-            <li><span><b>Sign in with passkeys,</b> or with codes sent by email. No passwords to leak.</span></li>
-            <li><span><b>Owners and admins.</b> Every action in the UI runs as the person who signed in, through Kubernetes impersonation, and lands in the audit log.</span></li>
-            <li><span><b>Runs on your laptop or in the cluster.</b> <code>k8smatic ui</code> locally, or installed in the cluster with the stack edited in the browser.</span></li>
-            <li><span><b>Logs, events, restart, scale, rollback</b> from the node you clicked in the graph.</span></li>
-            <li><span><b>Open source, Apache-2.0.</b> Approaching its first release, 0.1: try it on a server you can rebuild.</span></li>
+            <li><span class="ico hue-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4M13.5 6l-3 12" /></svg></span><span><b>One binary, no dependencies on the server.</b> Helm is built in; the helm command is optional.</span></li>
+            <li><span class="ico hue-violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></svg></span><span><b>k3s installed over SSH or on the server itself,</b> pinned and checksum-verified, or an existing one adopted with its version, settings and Traefik kept.</span></li>
+            <li><span class="ico hue-cyan" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9h13l-3-3M19 15H6l3 3" /></svg></span><span><b>Drift is repaired.</b> Objects edited by hand are put back on the next apply, and the diff shows it first.</span></li>
+            <li><span class="ico hue-green" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3M14 9l2 2" /></svg></span><span><b>Sign in with passkeys,</b> or with codes sent by email. No passwords to leak.</span></li>
+            <li><span class="ico hue-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 010 7M18 14c2 .7 3.5 2.9 3.5 6" /></svg></span><span><b>Owners and admins.</b> Every action in the UI runs as the person who signed in, through Kubernetes impersonation, and lands in the audit log.</span></li>
+            <li><span class="ico hue-teal" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg></span><span><b>Runs on your laptop or in the cluster.</b> <code>k8smatic ui</code> locally, or installed in the cluster with the stack edited in the browser.</span></li>
+            <li><span class="ico hue-red" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 11-2.05-4.95M19 4v4h-4" /></svg></span><span><b>Logs, events, restart, scale, rollback</b> from the node you clicked in the graph.</span></li>
+            <li><span class="ico hue-indigo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" /></svg></span><span><b>Open source, Apache-2.0.</b> Approaching its first release, 0.1: try it on a server you can rebuild.</span></li>
           </ol>
         </section>
 
@@ -1130,13 +1394,13 @@ k8smatic apply -f stack.yaml</code></pre>
               <dl><dt>License</dt><dd><a href="https://github.com/jgermade/k8smatic/blob/main/LICENSE">Apache-2.0</a></dd></dl>
             </div>
             <div>
-              <dl><dt>Status</dt><dd>Before 0.1</dd></dl>
+              <dl><dt>Status</dt><dd class="status">Before 0.1</dd></dl>
             </div>
             <div class="wide">
               <dl><dt>Title</dt><dd>From an empty server to a cluster you can see</dd></dl>
             </div>
             <div>
-              <dl><dt>Source</dt><dd><a href="https://github.com/jgermade/k8smatic">GitHub</a></dd></dl>
+              <dl><dt>Source</dt><dd><a class="gh" href="https://github.com/jgermade/k8smatic">GitHub<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .2a8 8 0 00-2.53 15.6c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 008 .2z" /></svg></a></dd></dl>
             </div>
             <div>
               <dl><dt>Security</dt><dd><a href="https://github.com/jgermade/k8smatic/blob/main/SECURITY.md">Report an issue</a></dd></dl>
