@@ -30,15 +30,15 @@
         --line-strong: light-dark(#a69c88, #5c5e69);
         --grid: light-dark(#e4ded2, #2c2e35);
         --fg: light-dark(#16171b, #ebe7de);
-        --muted: light-dark(#5b574e, #aca79b);
-        --accent: light-dark(#3b36d1, #a29eff);
+        --muted: light-dark(#5b574e, #bab5a9);
+        --accent: light-dark(#3b36d1, #b4b1ff);
         --accent-soft: light-dark(#e5e3f7, #302d5e);
-        --ok: light-dark(#17663a, #5cc98b);
+        --ok: light-dark(#17663a, #6ad497);
         --ok-soft: light-dark(#e0ecdf, #1c3426);
         --warn: light-dark(#7a4c00, #e6ae4f);
-        --bad: light-dark(#a62a17, #f58b78);
-        --change: light-dark(#0b5f77, #5cc3dc);
-        --unknown: light-dark(#625e55, #b0aba0);
+        --bad: light-dark(#a62a17, #f9a08f);
+        --change: light-dark(#0b5f77, #69cde4);
+        --unknown: light-dark(#625e55, #bdb8ad);
         --chrome: light-dark(#16171b, #111216);
         --chrome-fg: light-dark(#efebe3, #ebe7de);
         --mark-gear: light-dark(#6b675e, #a6a093);
@@ -67,8 +67,8 @@
           0 36px 44px -1.2px color-mix(in srgb, var(--sh) 60%, transparent);
         /* The top edge catching the light */
         --edge-light: inset 0 1px 0 light-dark(#ffffffb3, #ffffff14);
-        --raised: light-dark(#fffdf8, #2b2c33);
-        --raised-2: light-dark(#ffffff, #30323a);
+        --raised: light-dark(#fffdf8, #383a43);
+        --raised-2: light-dark(#ffffff, #42444d);
 
         --step: 16px;
         --gutter: clamp(20px, 5vw, 64px);
@@ -366,7 +366,7 @@
       }
 
       .p-frame {
-        fill: var(--sheet);
+        fill: light-dark(var(--sheet), #2f3139);
         stroke: var(--line-strong);
       }
       .p-file {
@@ -376,7 +376,7 @@
           drop-shadow(0 8px 12px color-mix(in srgb, var(--sh) 70%, transparent));
       }
       .p-ns-bg {
-        fill: light-dark(#f1ede4, #1f2026);
+        fill: light-dark(#f1ede4, #363841);
       }
       .p-code {
         font: 12.5px var(--mono);
