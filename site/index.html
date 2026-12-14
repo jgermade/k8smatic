@@ -376,7 +376,7 @@
           drop-shadow(0 8px 12px color-mix(in srgb, var(--sh) 70%, transparent));
       }
       .p-ns-bg {
-        fill: light-dark(#f1ede4, #363841);
+        fill: light-dark(#f1ede4, #4b4d58);
       }
       .p-code {
         font: 12.5px var(--mono);
@@ -391,6 +391,10 @@
       .p-label {
         font: 11px var(--mono);
         fill: var(--muted);
+      }
+      /* Labels drawn straight on the namespace plates */
+      .p-on-board {
+        fill: light-dark(var(--muted), #e3dfd6);
       }
       .p-name {
         font: 600 13px var(--mono);
@@ -968,7 +972,7 @@
               <!-- The graph -->
               <rect class="p-ns-bg appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
               <rect class="p-ns appear" style="--d: 0.5s" x="330.5" y="40.5" width="329" height="112" />
-              <text class="p-label appear" style="--d: 0.5s" x="342" y="60">namespace traefik</text>
+              <text class="p-label p-on-board appear" style="--d: 0.5s" x="342" y="60">namespace traefik</text>
 
               <g class="appear" style="--d: 0.75s">
                 <rect class="p-node p-lift" x="342.5" y="74.5" width="140" height="56" />
@@ -988,7 +992,7 @@
 
               <rect class="p-ns-bg appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
               <rect class="p-ns appear" style="--d: 0.65s" x="330.5" y="176.5" width="329" height="182" />
-              <text class="p-label appear" style="--d: 0.65s" x="342" y="196">namespace cert-manager</text>
+              <text class="p-label p-on-board appear" style="--d: 0.65s" x="342" y="196">namespace cert-manager</text>
 
               <g class="appear" style="--d: 1.05s">
                 <rect class="p-node p-lift" x="342.5" y="210.5" width="140" height="56" />

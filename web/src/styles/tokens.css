@@ -21,8 +21,10 @@
   --grid: light-dark(#c9c1b1, #2c2e35);
   /* The graph's drawing board and the node cards on it. In dark the board
      is lifted off the sheet so the drawing reads, and nodes sit above it. */
-  --board: light-dark(#f2eee6, #363841);
-  --board-dot: light-dark(#c9c1b1, #555764);
+  --board: light-dark(#f2eee6, #4b4d58);
+  --board-dot: light-dark(#c9c1b1, #646672);
+  /* Text drawn straight on the board (group labels) */
+  --board-fg: light-dark(#5b574e, #e3dfd6);
   --node: light-dark(#ffffff, #42444d);
 
   /* Ink */

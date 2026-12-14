@@ -837,7 +837,7 @@ table.users th {
 }
 .g-group > text,
 .g-head > text {
-  fill: var(--fg-muted);
+  fill: var(--board-fg);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -962,7 +962,7 @@ table.users th {
   stroke: none;
 }
 .g-head > .icon {
-  color: var(--fg-muted);
+  color: var(--board-fg);
 }
 .g-head:hover > text,
 .g-head:hover > .icon {

@@ -34,11 +34,10 @@ const pairs: [string, string][] = [
     ],
   ),
   ...["fg", "fg-muted", "accent", "ok", "warn", "bad", "unknown", "change"].flatMap(
-    (t): [string, string][] => [
-      [t, "node"],
-      [t, "board"],
-    ],
+    (t): [string, string][] => [[t, "node"]],
   ),
+  // On the board itself only group labels are text; health marks are shapes.
+  ["board-fg", "board"],
   ["fg-subtle", "surface"],
   ["fg-subtle", "surface-sunken"],
   ["ok", "ok-soft"],
