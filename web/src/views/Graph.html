@@ -145,6 +145,9 @@
         No longer in the file, kept until <code>apply --prune</code>: {{ summary.orphans.join(", ")
         }}.</span
       >
+      <span :if="summary.skipped.length">
+        Left alone: {{ summary.skipped.map((k) => `${k.id} (${k.reason})`).join(", ") }}.</span
+      >
       <span class="muted"> Compared at {{ at(plan.at) }}.</span>
     </div>
     <button

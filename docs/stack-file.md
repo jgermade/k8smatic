@@ -125,6 +125,13 @@ and the manifests under `templates/`. See
   reported as orphaned; `apply --prune` uninstalls them.
 - A release that exists without this stack's label is refused unless the release
   says `adopt: true`.
+- A Traefik release (a chart whose name is `traefik`, e.g. `traefik/traefik`) is
+  skipped while the cluster runs the Traefik bundled with k3s (the Helm release
+  `kube-system/traefik` that k3s installs), as on an adopted k3s. Apply reports it as
+  `skipped` and the stack's ingress resources use the bundled one, so the same stack
+  file works on hosts k8smatic installed (bundled Traefik disabled) and on adopted
+  ones. To manage Traefik from the stack there, disable the bundled one in k3s first.
+  A Traefik release this stack already manages is never skipped.
 - YAML 1.1 rules apply: unquoted `yes`, `no`, `on`, `off`, `y` and `n` are booleans.
   Quote such strings (`country: "no"`).
 

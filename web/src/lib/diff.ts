@@ -22,6 +22,9 @@ export interface ReleaseDiff {
   id: string;
   install: boolean;
   orphan?: boolean;
+  /** Why apply would leave the release alone (the cluster already runs that
+   * component, e.g. the Traefik bundled with k3s). */
+  skipped?: string;
   changes: ObjectChange[] | null;
 }
 
@@ -47,12 +50,15 @@ export interface Summary {
   install: string[];
   /** Releases of the stack that are no longer in the file. */
   orphans: string[];
+  /** Releases apply would leave alone, with the reason. */
+  skipped: { id: string; reason: string }[];
 }
 
 export const summarize = (p: Plan): Summary => {
-  const s: Summary = { create: 0, update: 0, delete: 0, install: [], orphans: [] };
+  const s: Summary = { create: 0, update: 0, delete: 0, install: [], orphans: [], skipped: [] };
   for (const r of p.releases) {
     if (r.orphan) s.orphans.push(r.id);
+    if (r.skipped) s.skipped.push({ id: r.id, reason: r.skipped });
     if (r.install) s.install.push(r.id);
     for (const c of r.changes ?? []) s[c.action]++;
   }

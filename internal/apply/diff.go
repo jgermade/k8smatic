@@ -84,7 +84,10 @@ type ReleaseDiff struct {
 	Install bool `json:"install"`
 	// Orphan is true for a release of this stack no longer in the file
 	// (only --prune would uninstall it).
-	Orphan  bool           `json:"orphan,omitempty"`
+	Orphan bool `json:"orphan,omitempty"`
+	// Skipped says why apply would leave the release alone (the cluster
+	// already runs that component); such a release has no changes.
+	Skipped string         `json:"skipped,omitempty"`
 	Changes []ObjectChange `json:"changes"`
 	// Desired are the rendered objects, as apply would send them (Secret
 	// values included: never serialize them).
@@ -129,8 +132,16 @@ func Diff(ctx context.Context, h Helm, objs Objects, s *stack.Stack, opts DiffOp
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	skipped, err := skips(h, s, releases)
+	if err != nil {
+		return nil, err
+	}
 	var out []ReleaseDiff
 	for _, r := range releases {
+		if why, ok := skipped[r.ID()]; ok {
+			out = append(out, ReleaseDiff{ID: r.ID(), Skipped: why, Changes: []ObjectChange{}})
+			continue
+		}
 		d, err := diffRelease(ctx, h, objs, s, r, values[r.ID()])
 		if err != nil {
 			return out, fmt.Errorf("%s: %w", r.ID(), err)
@@ -466,6 +477,9 @@ func WriteDiff(w io.Writer, diffs []ReleaseDiff) (changed bool) {
 		case d.Orphan:
 			fmt.Fprintf(w, "%-40s orphaned: no longer in the stack file (apply --prune uninstalls it)\n", d.ID)
 			changed = true
+			continue
+		case d.Skipped != "":
+			fmt.Fprintf(w, "%-40s skipped: %s\n", d.ID, d.Skipped)
 			continue
 		case len(d.Changes) == 0:
 			fmt.Fprintf(w, "%-40s no changes\n", d.ID)

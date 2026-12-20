@@ -6,10 +6,28 @@ import { sample, samplePlan } from "./graph.sample";
 describe("visual diff", () => {
   test("summarizes a plan", () => {
     const s = summarize(samplePlan);
-    expect(s).toEqual({ create: 1, update: 1, delete: 1, install: [], orphans: ["shop/legacy"] });
+    expect(s).toEqual({
+      create: 1,
+      update: 1,
+      delete: 1,
+      install: [],
+      orphans: ["shop/legacy"],
+      skipped: [],
+    });
     expect(inSync(s)).toBe(false);
     const empty: Plan = { ...samplePlan, releases: [{ id: "a/b", install: false, changes: null }] };
     expect(inSync(summarize(empty))).toBe(true);
+  });
+
+  test("lists skipped releases without counting them as changes", () => {
+    const reason = "the cluster runs the Traefik bundled with k3s";
+    const p: Plan = {
+      ...samplePlan,
+      releases: [{ id: "traefik/traefik", install: false, skipped: reason, changes: [] }],
+    };
+    const s = summarize(p);
+    expect(s.skipped).toEqual([{ id: "traefik/traefik", reason }]);
+    expect(inSync(s)).toBe(true);
   });
 
   test("uses graph node IDs", () => {
