@@ -11,7 +11,7 @@ managed through a web UI built around a live resource graph.
   actions done as the signed-in user.
 
 Status: approaching 0.1, not yet validated on a real VPS. Current plan:
-[`ROADMAP/2026-12-13/`](ROADMAP/2026-12-13/).
+[`ROADMAP/2026-12-20/`](ROADMAP/2026-12-20/).
 
 **Documentation: [`docs/`](docs/README.md)**: [getting started](docs/getting-started.md),
 [stack file](docs/stack-file.md), [command line](docs/cli.md), [web UI](docs/web-ui.md),
