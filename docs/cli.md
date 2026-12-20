@@ -66,7 +66,8 @@ k8smatic diff [flags]
 ```
 
 Shows what `apply` would change, object by object: what it would create, update
-(manual edits it would undo included) and delete, plus orphaned releases. Charts are
+(manual edits it would undo included) and delete, plus orphaned releases and the
+releases apply would skip (a Traefik release next to k3s's bundled Traefik). Charts are
 rendered as apply renders them and each object is compared through a server-side dry
 run: nothing changes. Secret values are never shown. On a fresh cluster, a release
 whose kinds come from a CRD that a release it `needs` installs (a cert-manager
@@ -89,7 +90,8 @@ k8smatic apply [flags]
 
 Installs, upgrades or repairs the stack's releases in dependency order. Unchanged
 releases are skipped; drifted ones are repaired. Releases removed from the file are
-only reported.
+only reported. A Traefik release is skipped while the cluster runs the Traefik
+bundled with k3s (see [how apply uses the stack file](stack-file.md#how-apply-uses-it)).
 
 | Flag | Meaning |
 |---|---|

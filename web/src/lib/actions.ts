@@ -25,6 +25,8 @@ export interface Outcome {
   id: string;
   action: string;
   revision?: number;
+  /** Why a release was skipped (action "skipped"). */
+  reason?: string;
 }
 
 export interface ApplyResult {

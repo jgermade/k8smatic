@@ -81,6 +81,8 @@ type Outcome struct {
 	ID       string `json:"id"` // namespace/name
 	Action   Action `json:"action"`
 	Revision int    `json:"revision,omitempty"`
+	// Reason says why a release was skipped.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Apply brings the cluster in line with the stack. It stops at the first
@@ -110,8 +112,18 @@ func Apply(ctx context.Context, h Helm, s *stack.Stack, opts Options) ([]Outcome
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	skipped, err := skips(h, s, releases)
+	if err != nil {
+		return nil, err
+	}
 	var outcomes []Outcome
 	for _, r := range releases {
+		if why, ok := skipped[r.ID()]; ok {
+			o := Outcome{ID: r.ID(), Action: Skipped, Reason: why}
+			fmt.Fprintf(opts.Out, "%-40s skipped: %s\n", o.ID, why)
+			outcomes = append(outcomes, o)
+			continue
+		}
 		o, err := applyRelease(ctx, h, opts.Objects, s, r, values[r.ID()])
 		if err != nil {
 			return outcomes, fmt.Errorf("%s: %w", r.ID(), err)
