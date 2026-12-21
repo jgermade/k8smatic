@@ -116,6 +116,17 @@ check "no --helm-cli next to an existing helm" logged "init --local --take-over-
 check "it says helm stays" grep -q "helm v3.19.0 is already installed at $W/otherbin/helm" "$W/out"
 setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=0 || true
 
+# A certificate source the cluster has: no email needed, the flag is passed.
+: >"$W/log"
+check "install with a Traefik resolver" setup K8SMATIC_ACTION=install K8SMATIC_DOMAIN=k8s.example.com K8SMATIC_TLS_CERTRESOLVER=letsencrypt K8SMATIC_YES=1 K8SMATIC_HELM_CLI=0
+check "install gets the resolver, no email" logged "install --domain k8s.example.com --tls-certresolver=letsencrypt"
+: >"$W/log"
+check "reinstall keeping the domain with a Secret" setup K8SMATIC_ACTION=reinstall K8SMATIC_DOMAIN=keep K8SMATIC_TLS_SECRET=wild K8SMATIC_HELM_CLI=0
+check "reinstall gets the Secret" logged "install --tls-secret=wild"
+check "two certificate sources refused" fails setup K8SMATIC_ACTION=reinstall K8SMATIC_DOMAIN=keep K8SMATIC_TLS_SECRET=wild K8SMATIC_TLS_ISSUER=prod K8SMATIC_HELM_CLI=0
+check "the error names the variables" grep -q "only one of K8SMATIC_TLS_SECRET" "$W/out"
+setup K8SMATIC_ACTION=uninstall K8SMATIC_KEEP_DATA=0 K8SMATIC_REMOVE_K3S=0 || true
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures setup.sh test(s) failed; last output:"
   cat "$W/out"

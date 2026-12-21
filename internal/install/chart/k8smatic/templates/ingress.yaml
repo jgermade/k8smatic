@@ -1,4 +1,15 @@
 {{- if .Values.domain }}
+{{- $tls := .Values.tls | default dict }}
+{{- $sources := 0 }}
+{{- range $k := list "secretName" "issuer" "certResolver" }}
+{{- if get $tls $k }}{{ $sources = add1 $sources }}{{ end }}
+{{- end }}
+{{- if gt $sources 1 }}
+{{- fail "set at most one of tls.secretName, tls.issuer and tls.certResolver" }}
+{{- end }}
+{{- $annotations := dict }}
+{{- if eq $sources 0 }}
+{{- /* Default: a Let's Encrypt ClusterIssuer of this chart (needs cert-manager). */}}
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -7,7 +18,7 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: {{ required "acmeEmail is required with a domain" .Values.acmeEmail | quote }}
+    email: {{ required "acmeEmail is required with a domain (or set tls.secretName, tls.issuer or tls.certResolver)" .Values.acmeEmail | quote }}
     privateKeySecretRef:
       name: k8smatic-letsencrypt
     solvers:
@@ -15,19 +26,34 @@ spec:
           ingress:
             ingressClassName: {{ required "ingressClass is required with a domain" .Values.ingressClass | quote }}
 ---
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" "k8smatic-letsencrypt" }}
+{{- else if $tls.issuer }}
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" $tls.issuer }}
+{{- else if $tls.certResolver }}
+{{- /* Traefik obtains the certificate through its own ACME resolver. */}}
+{{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.entrypoints" "websecure" }}
+{{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.tls" "true" }}
+{{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.tls.certresolver" $tls.certResolver }}
+{{- end }}
+{{- $annotations = merge (dict) ((.Values.ingress | default dict).annotations | default dict) $annotations }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: k8smatic
   namespace: {{ .Release.Namespace }}
   labels: {{- include "k8smatic.labels" . | nindent 4 }}
-  annotations:
-    cert-manager.io/cluster-issuer: k8smatic-letsencrypt
+  {{- with $annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  ingressClassName: {{ .Values.ingressClass | quote }}
+  ingressClassName: {{ required "ingressClass is required with a domain" .Values.ingressClass | quote }}
   tls:
     - hosts: [{{ .Values.domain | quote }}]
+      {{- if $tls.secretName }}
+      secretName: {{ $tls.secretName | quote }}
+      {{- else if not $tls.certResolver }}
       secretName: k8smatic-tls
+      {{- end }}
   rules:
     - host: {{ .Values.domain | quote }}
       http:

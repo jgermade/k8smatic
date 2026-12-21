@@ -47,6 +47,11 @@ For unattended runs, set the `K8SMATIC_*` variables listed at the top of
 `setup.sh` (for example `K8SMATIC_ACTION=install K8SMATIC_DOMAIN=k8s.example.com
 K8SMATIC_ACME_EMAIL=you@example.com`).
 
+The certificate comes from Let's Encrypt unless the cluster already has a source:
+set `K8SMATIC_TLS_SECRET`, `K8SMATIC_TLS_ISSUER` or `K8SMATIC_TLS_CERTRESOLVER`
+(see [`install`](cli.md#install)'s `--tls-*` flags), and no Let's Encrypt email is
+asked.
+
 ## From your computer over SSH
 
 Install the `k8smatic` binary from the
@@ -113,14 +118,20 @@ helm install k8smatic oci://ghcr.io/jgermade/charts/k8smatic \
 
 | Value | Meaning |
 |---|---|
-| `domain` | Serve the UI at `https://<domain>` behind an ingress, with a Let's Encrypt certificate (needs cert-manager). Empty: reach it through an SSH tunnel at `http://localhost:7988`. |
-| `acmeEmail` | Let's Encrypt account email; required with `domain`. |
+| `domain` | Serve the UI at `https://<domain>` behind an ingress, by default with a Let's Encrypt certificate from a ClusterIssuer of the chart (needs cert-manager). Empty: reach it through an SSH tunnel at `http://localhost:7988`. |
+| `acmeEmail` | Let's Encrypt account email; required with `domain` unless a `tls.*` value is set. |
 | `ingressClass` | Ingress class for the domain; required with `domain` (`traefik` on k3s). |
+| `tls.secretName` | Use this existing `kubernetes.io/tls` Secret of the release namespace instead of the chart's Let's Encrypt issuer. |
+| `tls.issuer` | Use this existing cert-manager ClusterIssuer instead of the chart's. |
+| `tls.certResolver` | Let Traefik get the certificate with this ACME resolver of its own; no cert-manager needed. |
+| `ingress.annotations` | Extra ingress annotations; they win over the ones the chart sets. |
 | `image` | Override the image (default `ghcr.io/jgermade/k8smatic:<chart appVersion>`). |
 | `baseURL` | Override the public URL (default from `domain`, or the tunnel). |
 
-The chart installs only k8smatic: unlike `k8smatic install`, it does not add
-Traefik or cert-manager when they are missing. The first owner's setup link
+Set at most one `tls.*` value. Without cert-manager, use `tls.secretName` or
+`tls.certResolver` (for example `--set tls.certResolver=letsencrypt` with no
+`acmeEmail`). The chart installs only k8smatic: unlike `k8smatic install`, it does
+not add Traefik or cert-manager when they are missing. The first owner's setup link
 still comes from `k8smatic install` (run it once against the same cluster).
 
 ## First sign-in
