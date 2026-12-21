@@ -9,6 +9,11 @@
 #   K8SMATIC_VERSION     a release tag such as v0.1.0 (default: the newest)
 #   K8SMATIC_DOMAIN      serve the UI at https://<domain>; "none" for an SSH tunnel
 #   K8SMATIC_ACME_EMAIL  Let's Encrypt account email (with a domain)
+#   K8SMATIC_TLS_SECRET, K8SMATIC_TLS_ISSUER, K8SMATIC_TLS_CERTRESOLVER
+#                        (at most one) use a certificate source the cluster
+#                        already has instead of Let's Encrypt: a TLS Secret of
+#                        the k8smatic namespace, a cert-manager ClusterIssuer
+#                        or a Traefik ACME resolver (no email is then asked)
 #   K8SMATIC_KEEP_DATA   uninstall: 1 keeps the users and settings
 #   K8SMATIC_REMOVE_K3S  uninstall: 1 removes a k3s that k8smatic installed
 #   K8SMATIC_HELM_CLI    install/reinstall: 1 also installs the helm CLI for
@@ -124,11 +129,23 @@ ask_domain() {
     domain="$(ask "Domain for the UI (blank: $1, \"none\" for an SSH tunnel):" "$1")"
   fi
   email="${K8SMATIC_ACME_EMAIL:-}"
-  if [ "$domain" != none ] && [ "$domain" != keep ] && [ -z "$email" ]; then
+  tls_flags
+  if [ "$domain" != none ] && [ "$domain" != keep ] && [ -z "$email" ] && [ -z "$tls" ]; then
     [ -r "$TTY" ] || fail "no terminal to ask for the Let's Encrypt email: set K8SMATIC_ACME_EMAIL"
     email="$(ask "Email for Let's Encrypt (expiry notices):" "")"
     [ -n "$email" ] || fail "a domain needs an email for Let's Encrypt"
   fi
+}
+
+# tls_flags: sets tls to the install flag for the K8SMATIC_TLS_* variable
+# that is set ("" for Let's Encrypt), failing when more than one is.
+tls_flags() {
+  tls=""
+  n=0
+  if [ -n "${K8SMATIC_TLS_SECRET:-}" ]; then tls="--tls-secret=$K8SMATIC_TLS_SECRET"; n=$((n + 1)); fi
+  if [ -n "${K8SMATIC_TLS_ISSUER:-}" ]; then tls="--tls-issuer=$K8SMATIC_TLS_ISSUER"; n=$((n + 1)); fi
+  if [ -n "${K8SMATIC_TLS_CERTRESOLVER:-}" ]; then tls="--tls-certresolver=$K8SMATIC_TLS_CERTRESOLVER"; n=$((n + 1)); fi
+  [ "$n" -le 1 ] || fail "set only one of K8SMATIC_TLS_SECRET, K8SMATIC_TLS_ISSUER and K8SMATIC_TLS_CERTRESOLVER"
 }
 
 # ---- actions
@@ -177,10 +194,18 @@ deploy() { # DOMAIN EMAIL
   # shellcheck disable=SC2086 # init_flags is a list of flags
   run_k8smatic init --local $init_flags
   bold "Deploying the k8smatic UI..."
+  # $tls is one flag or empty: unquoted so that empty adds no argument.
+  # shellcheck disable=SC2086
   case "$1" in
-    keep) run_k8smatic install ;;
+    keep) run_k8smatic install $tls ;;
     none) run_k8smatic install --no-domain ;;
-    *) run_k8smatic install --domain "$1" --acme-email "$2" ;;
+    *)
+      if [ -n "$2" ]; then
+        run_k8smatic install --domain "$1" --acme-email "$2" $tls
+      else
+        run_k8smatic install --domain "$1" $tls
+      fi
+      ;;
   esac
 }
 

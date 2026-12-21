@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	fakediscovery "k8s.io/client-go/discovery/fake"
 	"k8s.io/client-go/kubernetes/fake"
+	"sigs.k8s.io/yaml"
 
 	"github.com/jgermade/k8smatic/internal/stack"
 )
@@ -203,5 +204,147 @@ func TestDetectAndRecord(t *testing.T) {
 	got, ok, err := LoadRecord(ctx, kube)
 	if !ok || err != nil || got.Domain != want.Domain || !slices.Equal(got.Managed, want.Managed) {
 		t.Errorf("record = %+v %v %v", got, ok, err)
+	}
+}
+
+func TestPlanTLSSources(t *testing.T) {
+	d := Options{Image: "img", Domain: "k8s.example.com", TunnelPort: "7988"}
+	bare := Found{IngressClass: "traefik"}
+
+	// A Secret or a Traefik resolver needs neither cert-manager nor an email.
+	for _, tls := range []TLS{{Secret: "wild"}, {CertResolver: "letsencrypt"}} {
+		o := d
+		o.TLS = tls
+		s, rec, err := Plan(o, bare, Record{}, t.TempDir())
+		if err != nil {
+			t.Fatalf("%+v: %v", tls, err)
+		}
+		if got := ids(s); !slices.Equal(got, []string{"k8smatic/k8smatic"}) || len(rec.Managed) != 0 || rec.TLS != tls {
+			t.Errorf("%+v: releases %v, record %+v", tls, got, rec)
+		}
+		if s.Releases[0].Values["tls"] == nil {
+			t.Errorf("%+v: no tls values", tls)
+		}
+	}
+
+	// An existing ClusterIssuer needs cert-manager, which is not installed for it.
+	o := d
+	o.TLS = TLS{Issuer: "letsencrypt-prod"}
+	if _, _, err := Plan(o, bare, Record{}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "needs cert-manager") {
+		t.Errorf("issuer without cert-manager: %v", err)
+	}
+	s, _, err := Plan(o, Found{IngressClass: "traefik", CertManager: true}, Record{}, t.TempDir())
+	if err != nil || !slices.Equal(ids(s), []string{"k8smatic/k8smatic"}) {
+		t.Errorf("issuer: %v %v", ids(s), err)
+	}
+	if _, _, err := Plan(o, bare, Record{Managed: []string{CertManager}}, t.TempDir()); err != nil {
+		t.Errorf("issuer with the cert-manager a previous install added: %v", err)
+	}
+
+	// A cert-manager a previous install added stays managed after switching to a Secret.
+	o.TLS = TLS{Secret: "wild"}
+	s, rec, err := Plan(o, bare, Record{Managed: []string{CertManager}}, t.TempDir())
+	if err != nil || !slices.Contains(ids(s), CertManager) || !slices.Equal(rec.Managed, []string{CertManager}) {
+		t.Errorf("previously managed: %v %v %v", ids(s), rec.Managed, err)
+	}
+
+	o.TLS = TLS{Secret: "wild", CertResolver: "le"}
+	if _, _, err := Plan(o, bare, Record{}, t.TempDir()); err == nil {
+		t.Error("two sources accepted")
+	}
+	o = Options{Image: "img", TunnelPort: "7988", TLS: TLS{Secret: "wild"}}
+	if _, _, err := Plan(o, bare, Record{}, t.TempDir()); err == nil {
+		t.Error("a source without a domain accepted")
+	}
+}
+
+func TestChartTLSSources(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := Plan(Options{Image: "x", TunnelPort: "7988"}, Found{}, Record{}, dir); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := loader.Load(filepath.Join(dir, "chart", "k8smatic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress := func(tls map[string]any, annotations map[string]any) (*networkingv1.Ingress, string, error) {
+		values := map[string]any{"image": "x", "domain": "k8s.example.com", "ingressClass": "traefik"}
+		if tls != nil {
+			values["tls"] = tls
+		}
+		if annotations != nil {
+			values["ingress"] = map[string]any{"annotations": annotations}
+		}
+		vals, err := util.ToRenderValues(ch, values, common.ReleaseOptions{Name: ReleaseName, Namespace: Namespace}, nil)
+		if err != nil {
+			return nil, "", err
+		}
+		out, err := engine.Render(ch, vals)
+		if err != nil {
+			return nil, "", err
+		}
+		doc := out["k8smatic/templates/ingress.yaml"]
+		var ing *networkingv1.Ingress
+		for _, part := range strings.Split(doc, "\n---") {
+			if strings.Contains(part, "kind: Ingress") {
+				ing = &networkingv1.Ingress{}
+				if err := yaml.UnmarshalStrict([]byte(part), ing); err != nil {
+					t.Fatalf("ingress YAML: %v\n%s", err, part)
+				}
+			}
+		}
+		if ing == nil {
+			t.Fatalf("no ingress rendered:\n%s", doc)
+		}
+		return ing, doc, nil
+	}
+
+	// Default: the chart's own issuer, which needs the email.
+	if _, _, err := ingress(nil, nil); err == nil || !strings.Contains(err.Error(), "acmeEmail") {
+		t.Errorf("default without an email: %v", err)
+	}
+
+	cases := []struct {
+		tls         map[string]any
+		secret      string
+		annotations map[string]string
+	}{
+		{map[string]any{"secretName": "wild"}, "wild", map[string]string{}},
+		{map[string]any{"issuer": "letsencrypt-prod"}, "k8smatic-tls", map[string]string{"cert-manager.io/cluster-issuer": "letsencrypt-prod"}},
+		{map[string]any{"certResolver": "le"}, "", map[string]string{
+			"traefik.ingress.kubernetes.io/router.entrypoints":      "websecure",
+			"traefik.ingress.kubernetes.io/router.tls":              "true",
+			"traefik.ingress.kubernetes.io/router.tls.certresolver": "le",
+		}},
+	}
+	for _, c := range cases {
+		ing, doc, err := ingress(c.tls, nil)
+		if err != nil {
+			t.Fatalf("%v: %v", c.tls, err)
+		}
+		if strings.Contains(doc, "kind: ClusterIssuer") {
+			t.Errorf("%v: the chart's own issuer was rendered", c.tls)
+		}
+		if len(ing.Spec.TLS) != 1 || ing.Spec.TLS[0].SecretName != c.secret || !slices.Equal(ing.Spec.TLS[0].Hosts, []string{"k8s.example.com"}) {
+			t.Errorf("%v: tls = %+v", c.tls, ing.Spec.TLS)
+		}
+		if len(ing.Annotations) != len(c.annotations) {
+			t.Errorf("%v: annotations = %v", c.tls, ing.Annotations)
+		}
+		for k, v := range c.annotations {
+			if ing.Annotations[k] != v {
+				t.Errorf("%v: annotation %s = %q, want %q", c.tls, k, ing.Annotations[k], v)
+			}
+		}
+	}
+
+	// Extra annotations are added and win over the chart's.
+	ing, _, err := ingress(map[string]any{"issuer": "prod"}, map[string]any{"cert-manager.io/cluster-issuer": "other", "a": "b"})
+	if err != nil || ing.Annotations["cert-manager.io/cluster-issuer"] != "other" || ing.Annotations["a"] != "b" {
+		t.Errorf("annotations: %v %v", ing.Annotations, err)
+	}
+
+	if _, _, err := ingress(map[string]any{"secretName": "wild", "issuer": "prod"}, nil); err == nil || !strings.Contains(err.Error(), "at most one") {
+		t.Errorf("two sources: %v", err)
 	}
 }

@@ -164,11 +164,22 @@ behind the cluster's ingress with a Let's Encrypt certificate; Traefik and
 cert-manager are installed only if the cluster has none. Without a domain it is
 reached through an SSH tunnel. Prints a one-time setup link while there is no owner.
 
+By default the certificate comes from Let's Encrypt through a ClusterIssuer of
+k8smatic's own (HTTP-01). If the cluster already has a certificate source, name it
+with one `--tls-*` flag. Then cert-manager is not installed for k8smatic (except for
+`--tls-issuer`, which needs it already there) and no email is needed. Nothing is
+detected: without a flag the default is used. A reinstall with the same domain keeps
+the source it had; another domain goes back to the default unless a flag is given.
+
 | Flag | Meaning |
 |---|---|
 | `--domain <name>` | Serve the UI at `https://<name>` (default: the previous install's). |
-| `--acme-email <addr>` | Email for the Let's Encrypt account (required with `--domain`). |
+| `--acme-email <addr>` | Email for the Let's Encrypt account (required with `--domain`, unless a `--tls-*` flag names another source). |
 | `--no-domain` | Drop a previous install's domain and use the SSH tunnel. |
+| `--tls-secret <name>` | Serve the domain with this existing `kubernetes.io/tls` Secret. It must be in the `k8smatic` namespace (an ingress cannot use another namespace's Secret); create it first with `kubectl create namespace k8smatic` and `kubectl -n k8smatic create secret tls <name> --cert=… --key=…`. Its renewal is up to you. |
+| `--tls-issuer <name>` | Get the certificate from this existing cert-manager ClusterIssuer. |
+| `--tls-certresolver <name>` | Let Traefik get the certificate with this ACME certificate resolver of its own (a `--certificatesresolvers.<name>.acme.*` argument of Traefik). Needs Traefik as the ingress class, with a `websecure` entry point. |
+| `--tls-letsencrypt` | Go back to k8smatic's own Let's Encrypt issuer (the default), dropping a previous `--tls-*` choice. |
 | `--image <ref>` | Image (default `ghcr.io/jgermade/k8smatic:<this version>`). |
 | `--kubeconfig <file>` | Kubeconfig (see above). |
 | `--name <name>` | Cluster name (default `local`, as `init --local` uses). |

@@ -74,7 +74,10 @@ owner with a passkey can always fix it.
 **The certificate is not issued.** The domain must resolve to the server and port 80
 must be reachable from the internet (Let's Encrypt's HTTP-01 challenge); `install`
 warns when the domain does not resolve to this machine. Check
-`kubectl -n k8smatic describe certificate` and the cert-manager logs.
+`kubectl -n k8smatic describe certificate` and the cert-manager logs. With
+`--tls-certresolver`, Traefik obtains the certificate: check Traefik's logs. If the
+cluster already gets certificates another way, `install --tls-*` uses that source
+instead of Let's Encrypt (see [`install`](cli.md#install)).
 
 **`apply` refuses a release "not created by this stack".** A release with that name
 exists already (installed by hand or by another stack). Add `adopt: true` to it in

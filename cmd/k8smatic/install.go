@@ -70,11 +70,17 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	email := fs.String("acme-email", "", "email for the Let's Encrypt account (required with --domain)")
 	noDomain := fs.Bool("no-domain", false, "drop the domain of a previous install and use the SSH tunnel")
 	image := fs.String("image", "", "k8smatic image (default: "+install.Image+":<this version>)")
+	tlsSecret := fs.String("tls-secret", "", "serve the domain with this existing kubernetes.io/tls Secret of the "+install.Namespace+" namespace")
+	tlsIssuer := fs.String("tls-issuer", "", "get the domain's certificate from this existing cert-manager ClusterIssuer")
+	tlsResolver := fs.String("tls-certresolver", "", "let Traefik get the domain's certificate with this ACME certificate resolver")
+	tlsLE := fs.Bool("tls-letsencrypt", false, "use k8smatic's own Let's Encrypt issuer (the default; drops a previous --tls-* choice)")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "Usage: k8smatic install [flags]\n\n"+
 			"Deploys the k8smatic web UI into the cluster, or updates it. With a domain it is\n"+
 			"served over HTTPS behind the cluster's ingress (Traefik and cert-manager are\n"+
 			"installed only if missing); without one it is reached through an SSH tunnel.\n"+
+			"The certificate comes from Let's Encrypt through cert-manager, unless one of the\n"+
+			"--tls-* flags names a source the cluster already has.\n"+
 			"Prints a one-time setup link while no owner exists.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
@@ -120,6 +126,16 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintf(stderr, "error: invalid domain %q\n", opts.Domain)
 		return 2
 	}
+	tlsChoice := install.TLS{Secret: strings.TrimSpace(*tlsSecret), Issuer: strings.TrimSpace(*tlsIssuer), CertResolver: strings.TrimSpace(*tlsResolver)}
+	switch {
+	case *tlsLE && !tlsChoice.IsZero():
+		fmt.Fprintln(stderr, "error: --tls-letsencrypt goes alone, without another --tls-* flag")
+		return 2
+	case !tlsChoice.IsZero() || *tlsLE:
+		opts.TLS = tlsChoice
+	case installed && opts.Domain != "" && opts.Domain == prev.Domain:
+		opts.TLS = prev.TLS // the same domain keeps its certificate source
+	}
 	if opts.Image == "" {
 		if version.Version == "dev" {
 			fmt.Fprintln(stderr, "error: this is a development build: pass --image")
@@ -135,6 +151,11 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if err != nil {
 		return fail(err)
 	}
+	if opts.TLS.Secret != "" {
+		if err := checkTLSSecret(ctx, kube, opts.TLS.Secret); err != nil {
+			return fail(err)
+		}
+	}
 	dir, err := os.MkdirTemp("", "k8smatic-install-")
 	if err != nil {
 		return fail(err)
@@ -148,9 +169,10 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		if found.IngressClass != "" {
 			fmt.Fprintf(stdout, "Using the cluster's ingress class %q.\n", found.IngressClass)
 		}
-		if found.CertManager {
+		if found.CertManager && (opts.TLS.IsZero() || opts.TLS.Issuer != "") {
 			fmt.Fprintln(stdout, "Using the cluster's cert-manager.")
 		}
+		fmt.Fprintf(stdout, "Certificate: %s.\n", opts.TLS.Describe())
 	}
 
 	if _, err := kube.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
@@ -190,7 +212,11 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintf(stdout, "There is no domain: from your computer, open a tunnel to this server\n\n"+
 			"    ssh -N -L %s:%s:80 <user>@<this server>\n\nand browse %s\n", tunnelPort, svc.Spec.ClusterIP, base)
 	} else {
-		fmt.Fprintf(stdout, "Browse %s (the certificate can take a minute to be issued).\n", base)
+		if opts.TLS.Secret != "" {
+			fmt.Fprintf(stdout, "Browse %s\n", base)
+		} else {
+			fmt.Fprintf(stdout, "Browse %s (the certificate can take a minute to be issued).\n", base)
+		}
 	}
 
 	// Setup link while there is no owner. Only the hash goes to the cluster.
@@ -216,6 +242,24 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	fmt.Fprintf(stdout, "\nNo owner yet. Open this link within %v to set up the first owner and the mail server\n"+
 		"(run `k8smatic install` again for a new one):\n\n    %s/#setup=%s\n\n", auth.SetupTokenTTL, base, token)
 	return 0
+}
+
+// checkTLSSecret fails unless the Secret exists in k8smatic's namespace and
+// holds a certificate: the ingress can only use Secrets of its own namespace.
+func checkTLSSecret(ctx context.Context, kube kubernetes.Interface, name string) error {
+	sec, err := kube.CoreV1().Secrets(install.Namespace).Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return fmt.Errorf("there is no Secret %s in namespace %s: the ingress can only use a Secret of its own namespace.\n"+
+			"Create it first, e.g. kubectl create namespace %s; kubectl -n %s create secret tls %s --cert=tls.crt --key=tls.key",
+			name, install.Namespace, install.Namespace, install.Namespace, name)
+	}
+	if err != nil {
+		return fmt.Errorf("reading Secret %s/%s: %w", install.Namespace, name, err)
+	}
+	if sec.Type != corev1.SecretTypeTLS || len(sec.Data[corev1.TLSCertKey]) == 0 || len(sec.Data[corev1.TLSPrivateKeyKey]) == 0 {
+		return fmt.Errorf("the Secret %s/%s is not a kubernetes.io/tls Secret with tls.crt and tls.key", install.Namespace, name)
+	}
+	return nil
 }
 
 // warnDNS says when the domain does not resolve to an address of this

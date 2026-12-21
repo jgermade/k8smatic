@@ -57,6 +57,69 @@ type Options struct {
 	Image string
 	// TunnelPort is the local port of the SSH tunnel without a domain.
 	TunnelPort string
+	// TLS says where the domain's certificate comes from; the zero value is
+	// k8smatic's own Let's Encrypt issuer.
+	TLS TLS
+}
+
+// TLS is a certificate source the cluster already has. At most one field is
+// set; none means a Let's Encrypt ClusterIssuer of k8smatic's chart, which
+// needs cert-manager (installed when missing) and an ACME email.
+type TLS struct {
+	// Secret is a kubernetes.io/tls Secret in the k8smatic namespace.
+	Secret string
+	// Issuer is a cert-manager ClusterIssuer.
+	Issuer string
+	// CertResolver is a Traefik ACME certificate resolver.
+	CertResolver string
+}
+
+// IsZero reports whether k8smatic's own Let's Encrypt issuer is used.
+func (t TLS) IsZero() bool { return t == TLS{} }
+
+// Describe says where the certificate comes from, for messages.
+func (t TLS) Describe() string {
+	switch {
+	case t.Secret != "":
+		return fmt.Sprintf("the TLS Secret %s/%s", Namespace, t.Secret)
+	case t.Issuer != "":
+		return fmt.Sprintf("the cert-manager ClusterIssuer %s", t.Issuer)
+	case t.CertResolver != "":
+		return fmt.Sprintf("the Traefik certificate resolver %s", t.CertResolver)
+	}
+	return "Let's Encrypt, through cert-manager (ClusterIssuer k8smatic-letsencrypt)"
+}
+
+func (t TLS) count() int {
+	n := 0
+	for _, v := range []string{t.Secret, t.Issuer, t.CertResolver} {
+		if v != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// needsCertManager: the default issuer and an existing ClusterIssuer both
+// need cert-manager.
+func (t TLS) needsCertManager() bool { return t.Secret == "" && t.CertResolver == "" }
+
+// values are the chart's tls values (nil for the default issuer).
+func (t TLS) values() map[string]any {
+	v := map[string]any{}
+	if t.Secret != "" {
+		v["secretName"] = t.Secret
+	}
+	if t.Issuer != "" {
+		v["issuer"] = t.Issuer
+	}
+	if t.CertResolver != "" {
+		v["certResolver"] = t.CertResolver
+	}
+	if len(v) == 0 {
+		return nil
+	}
+	return v
 }
 
 // Record is what an install left, kept in a ConfigMap so reinstall, update
@@ -65,6 +128,7 @@ type Record struct {
 	Domain    string
 	ACMEEmail string
 	Image     string
+	TLS       TLS
 	// Managed are the optional releases install added (Traefik,
 	// CertManager), as opposed to ones the cluster already had.
 	Managed []string
@@ -116,7 +180,9 @@ func LoadRecord(ctx context.Context, kube kubernetes.Interface) (Record, bool, e
 	if err != nil {
 		return Record{}, false, err
 	}
-	r := Record{Domain: cm.Data["domain"], ACMEEmail: cm.Data["acmeEmail"], Image: cm.Data["image"]}
+	r := Record{Domain: cm.Data["domain"], ACMEEmail: cm.Data["acmeEmail"], Image: cm.Data["image"], TLS: TLS{
+		Secret: cm.Data["tlsSecret"], Issuer: cm.Data["tlsIssuer"], CertResolver: cm.Data["tlsCertResolver"],
+	}}
 	if m := cm.Data["managed"]; m != "" {
 		r.Managed = strings.Split(m, ",")
 	}
@@ -132,7 +198,8 @@ func SaveRecord(ctx context.Context, kube kubernetes.Interface, r Record) error 
 		},
 		Data: map[string]string{
 			"domain": r.Domain, "acmeEmail": r.ACMEEmail, "image": r.Image,
-			"managed": strings.Join(r.Managed, ","),
+			"managed":   strings.Join(r.Managed, ","),
+			"tlsSecret": r.TLS.Secret, "tlsIssuer": r.TLS.Issuer, "tlsCertResolver": r.TLS.CertResolver,
 		},
 	}
 	_, err := kube.CoreV1().ConfigMaps(Namespace).Update(ctx, cm, metav1.UpdateOptions{})
@@ -151,17 +218,25 @@ func (o Options) BaseURL() string {
 }
 
 // Plan builds the stack install applies: Traefik when there is no ingress
-// class, cert-manager when it is missing (both only with a domain), and the
+// class, cert-manager when it is missing and the certificate source needs
+// it (both only with a domain), and the
 // k8smatic chart. Releases a previous install added stay in the stack so
 // they keep being managed. dir is where the embedded chart is written.
 func Plan(o Options, found Found, prev Record, dir string) (*stack.Stack, Record, error) {
 	if o.Image == "" {
 		return nil, Record{}, fmt.Errorf("no image to deploy")
 	}
-	if o.Domain != "" && o.ACMEEmail == "" {
+	switch {
+	case o.TLS.count() > 1:
+		return nil, Record{}, fmt.Errorf("choose one certificate source: a TLS Secret, a ClusterIssuer or a Traefik resolver")
+	case o.Domain == "" && !o.TLS.IsZero():
+		return nil, Record{}, fmt.Errorf("a certificate source needs a domain")
+	case o.Domain != "" && o.TLS.IsZero() && o.ACMEEmail == "":
 		return nil, Record{}, fmt.Errorf("a domain needs an email for Let's Encrypt")
+	case o.TLS.Issuer != "" && !found.CertManager && !slices.Contains(prev.Managed, CertManager):
+		return nil, Record{}, fmt.Errorf("the ClusterIssuer %s needs cert-manager, which this cluster does not have", o.TLS.Issuer)
 	}
-	rec := Record{Domain: o.Domain, ACMEEmail: o.ACMEEmail, Image: o.Image}
+	rec := Record{Domain: o.Domain, ACMEEmail: o.ACMEEmail, Image: o.Image, TLS: o.TLS}
 	s := &stack.Stack{APIVersion: "k8smatic/v1", Kind: "Stack", Metadata: stack.Metadata{Name: StackName}, Dir: dir}
 	wait := true
 	values := map[string]any{"image": o.Image, "baseURL": o.BaseURL()}
@@ -184,7 +259,7 @@ func Plan(o Options, found Found, prev Record, dir string) (*stack.Stack, Record
 		}
 		values["ingressClass"] = ingressClass
 	}
-	if o.Domain != "" || slices.Contains(prev.Managed, CertManager) {
+	if (o.Domain != "" && o.TLS.needsCertManager()) || slices.Contains(prev.Managed, CertManager) {
 		if !found.CertManager || slices.Contains(prev.Managed, CertManager) {
 			s.Repositories = append(s.Repositories, stack.Repository{Name: "jetstack", URL: "https://charts.jetstack.io"})
 			s.Releases = append(s.Releases, stack.Release{
@@ -198,6 +273,9 @@ func Plan(o Options, found Found, prev Record, dir string) (*stack.Stack, Record
 	}
 	if o.Domain != "" {
 		values["domain"], values["acmeEmail"] = o.Domain, o.ACMEEmail
+		if tls := o.TLS.values(); tls != nil {
+			values["tls"] = tls
+		}
 	}
 	s.Releases = append(s.Releases, stack.Release{
 		Name: ReleaseName, Namespace: Namespace, Chart: "./chart/k8smatic", Version: chartVersion(),

@@ -9,5 +9,17 @@ baseURL: ""
 domain: ""
 # Ingress class for the domain; required with a domain (k3s: traefik)
 ingressClass: ""
-# Let's Encrypt account email; required with a domain
+# Let's Encrypt account email; required with a domain unless tls.* is set
 acmeEmail: ""
+# Where the domain's certificate comes from. Set at most one; with none, the
+# chart creates a Let's Encrypt ClusterIssuer (needs cert-manager and acmeEmail).
+tls:
+  # An existing kubernetes.io/tls Secret in the release namespace
+  secretName: ""
+  # An existing cert-manager ClusterIssuer
+  issuer: ""
+  # A Traefik ACME certificate resolver (Traefik obtains the certificate)
+  certResolver: ""
+ingress:
+  # Extra annotations for the ingress; they win over the ones the chart sets
+  annotations: {}
